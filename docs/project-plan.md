@@ -54,4 +54,11 @@ Ground rules:
 
 ## Task tracking
 
-More specific tasks for each role will be tracked as GitHub issues.
+Specific tasks for each role are tracked as [GitHub issues](https://github.com/DMVDXN/connect4-ai-project/issues):
+
+| Role | Issues |
+|---|---|
+| 1. Environment & Reference Agents | #1 Connect Four environment, #2 Random and rule-based agents, #3 Minimax with alpha-beta |
+| 2. Standard MCTS | #5 Shared MCTS components, #6 Standard MCTS agent, #7 Test standard MCTS |
+| 3. Gumbel-Style MCTS | #8 Gumbel sampling and sequential halving, #9 Gumbel MCTS agent, #10 Test Gumbel MCTS |
+| 4. Infrastructure & Evaluation | #4 Repository infrastructure, #11 Round-robin evaluation, #12 Budget experiments and plots |

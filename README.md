@@ -17,11 +17,34 @@ Role details, dependencies and the timeline are in [docs/project-plan.md](docs/p
 
 ## Setup
 
-Requires Python 3.10 or newer.
+Requires Python 3.10 or newer ([download](https://www.python.org/downloads/)). On Windows, tick **"Add python.exe to PATH"** during install.
+
+### Quick setup
+
+Clone the repo, then run the setup script for your system:
 
 ```bash
 git clone https://github.com/DMVDXN/connect4-ai-project.git
 cd connect4-ai-project
+```
+
+- **Windows (PowerShell):** `powershell -ExecutionPolicy Bypass -File setup.ps1`
+- **macOS / Linux:** `bash setup.sh`
+
+The script creates a `.venv` virtual environment, installs the dependencies, checks that the Connect Four environment loads, and runs the tests. It ends with `Setup complete.` and is safe to run again. You can rerun it after `requirements.txt` changes.
+
+Then activate the environment in each new terminal:
+
+- **Windows (PowerShell):** `.venv\Scripts\Activate.ps1` (if PowerShell blocks it, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once)
+- **macOS / Linux:** `source .venv/bin/activate`
+
+In VS Code, also press `Ctrl+Shift+P` → **Python: Select Interpreter** and pick the one in `.venv`, so the editor and the Testing panel use it.
+
+### Manual setup
+
+If the script doesn't work for you, these are the same steps by hand:
+
+```bash
 python -m venv .venv
 ```
 
@@ -72,7 +95,7 @@ connect4-ai-project/
 └── docs/                 # Proposal, assignment, project plan
 ```
 
-Files that don't exist yet are listed by the issue that creates them.
+Most of these files don't exist yet. Each one is created by its owner's issue (see the Team table above).
 
 ## Agent interface
 
