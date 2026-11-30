@@ -46,6 +46,7 @@ def get_num_candidates(legal_actions, simulation_budget,
         simulation_budget,
         max_candidates
     ))
+
 def sequential_halving(candidates, action_scores,
                        simulation_budget, simulate):
 
@@ -111,3 +112,60 @@ def sequential_halving(candidates, action_scores,
         budget_left -= 1
 
     return best_action, visits, total_rewards
+
+class GumbelMCTSAgent:
+
+    def __init__(self, simulation_budget=128,
+                 max_candidates=7, seed=None):
+
+        if simulation_budget < 1:
+            raise ValueError("Simulation budget must be positive")
+
+        if max_candidates < 1:
+            raise ValueError("Max candidates must be positive")
+
+        self.simulation_budget = simulation_budget
+        self.max_candidates = max_candidates
+        self.rng = np.random.default_rng(seed)
+
+        # Store information about the most recent search
+        self.last_candidates = []
+        self.last_visits = {}
+        self.last_rewards = {}
+
+    def search(self, legal_actions, simulate):
+
+        if len(legal_actions) == 0:
+            self.last_candidates = []
+            self.last_visits = {}
+            self.last_rewards = {}
+            return None
+
+        # Determine how many candidates to explore
+        k = get_num_candidates(
+            legal_actions,
+            self.simulation_budget,
+            self.max_candidates
+        )
+
+        # Sample initial candidates
+        candidates, scores = sample_gumbel_actions(
+            legal_actions,
+            k,
+            self.rng
+        )
+
+        # Perform sequential halving
+        best_action, visits, rewards = sequential_halving(
+            candidates,
+            scores,
+            self.simulation_budget,
+            simulate
+        )
+
+        # Save search statistics
+        self.last_candidates = candidates
+        self.last_visits = visits
+        self.last_rewards = rewards
+
+        return best_action

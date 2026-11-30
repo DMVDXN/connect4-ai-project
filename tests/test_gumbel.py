@@ -6,6 +6,7 @@ from agents.gumbel_mcts import (
     get_num_candidates,
     sequential_halving
 )
+from agents.gumbel_mcts import GumbelMCTSAgent
 
 
 # Test Gumbel sampling
@@ -146,3 +147,83 @@ def test_empty_candidates():
     assert best_action is None
     assert visits == {}
     assert rewards == {}
+
+    # Test Gumbel MCTS agent
+
+@pytest.mark.parametrize("budget", [
+    2, 4, 8, 16, 32, 64, 128, 256
+])
+def test_agent_search(budget):
+
+    agent = GumbelMCTSAgent(
+        simulation_budget=budget,
+        seed=42
+    )
+
+    legal_actions = list(range(7))
+
+    def mock_simulate(action):
+        return 1.0 if action == 4 else -1.0
+
+    action = agent.search(
+        legal_actions,
+        mock_simulate
+    )
+
+    assert action == 4
+    assert action in legal_actions
+    assert sum(agent.last_visits.values()) == budget
+
+
+def test_agent_single_legal_action():
+
+    agent = GumbelMCTSAgent(seed=42)
+
+    action = agent.search(
+        [3],
+        lambda action: 1.0
+    )
+
+    assert action == 3
+
+
+def test_agent_no_legal_actions():
+
+    agent = GumbelMCTSAgent(seed=42)
+
+    action = agent.search(
+        [],
+        lambda action: 0.0
+    )
+
+    assert action is None
+
+
+def test_agent_invalid_budget():
+
+    with pytest.raises(ValueError):
+        GumbelMCTSAgent(simulation_budget=0)
+
+
+def test_agent_invalid_max_candidates():
+
+    with pytest.raises(ValueError):
+        GumbelMCTSAgent(max_candidates=0)
+
+
+def test_agent_reproducibility():
+
+    agent1 = GumbelMCTSAgent(seed=42)
+    agent2 = GumbelMCTSAgent(seed=42)
+
+    legal_actions = list(range(7))
+
+    def mock_simulate(action):
+        return 1.0 if action == 4 else -1.0
+
+    action1 = agent1.search(legal_actions, mock_simulate)
+    action2 = agent2.search(legal_actions, mock_simulate)
+
+    assert action1 == action2
+    assert agent1.last_candidates == agent2.last_candidates
+    assert agent1.last_visits == agent2.last_visits
