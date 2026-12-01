@@ -1,16 +1,23 @@
 """
-Tests for Role 2 MCTS. Run with either:
+Tests for Role 2 MCTS (standard_mcts.py). Run with either:
     python test_mcts.py          (prints results)
     pytest test_mcts.py -v       (if your team uses pytest)
 
-If you rename mcts_skeleton.py (e.g. to mcts.py), update the import below.
+Uses the stand-in board in connect4_test_board.py until the team's shared
+GameState class is ready.
 """
 
 import math
 import random
 
 from connect4_test_board import Connect4State, state_from_moves
-from standard_mcts import MCTS, Node, uct_score, make_random_rollout_evaluator
+from standard_mcts import (
+    MCTS,
+    Node,
+    make_random_rollout_evaluator,
+    puct_score,
+    uct_score,
+)
 
 
 def make_mcts(num_simulations: int, seed: int = 0) -> MCTS:
@@ -54,6 +61,27 @@ def test_uct_formula():
     child.value_sum = 2.0  # Q = 0.5
     expected = 0.5 + math.sqrt(2) * math.sqrt(math.log(10) / 4)
     assert abs(uct_score(parent, child) - expected) < 1e-9
+
+
+def test_puct_prefers_higher_prior():
+    """With no visits yet, PUCT should rank the child with the higher prior first."""
+    parent = Node()
+    high, low = Node(prior=0.7), Node(prior=0.1)
+    assert puct_score(parent, high) > puct_score(parent, low)
+
+
+def test_visit_distribution():
+    """Probabilities sum to 1, and best_move's choice has the highest probability."""
+    s = state_from_moves([3, 3, 2])
+    search = make_mcts(100)
+    root = search.run(s)
+
+    dist = search.visit_distribution(root)
+    best = search.best_move(root)
+
+    assert abs(sum(dist.values()) - 1.0) < 1e-9, f"sums to {sum(dist.values())}"
+    assert dist[best] == max(dist.values()), f"best_move {best} not most likely: {dist}"
+    assert set(dist) == set(s.legal_moves())
 
 
 # ---------------------------------------------------------------------------
@@ -129,6 +157,8 @@ if __name__ == "__main__":
         test_backup_signs,
         test_uct_unvisited_is_preferred,
         test_uct_formula,
+        test_puct_prefers_higher_prior,
+        test_visit_distribution,
         test_takes_immediate_win,
         test_blocks_immediate_threat,
         test_beats_random,
