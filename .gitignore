@@ -1,3 +1,7 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
 # macOS metadata files
 .DS_Store
 ._*
@@ -14,6 +18,24 @@ __pycache__/
 # Virtual environments
 .venv/
 venv/
+env/
+
+# Test and tool caches
+.pytest_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Model checkpoints (large; share via Drive instead of git)
+checkpoints/
+*.pt
+*.pth
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
 .env
 
 # Jupyter Notebook checkpoints
