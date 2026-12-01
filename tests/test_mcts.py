@@ -1,17 +1,19 @@
 """
-Tests for Role 2 MCTS (standard_mcts.py). Run with either:
-    python test_mcts.py          (prints results)
-    pytest test_mcts.py -v       (if your team uses pytest)
+Tests for Role 2 MCTS (agents/standard_mcts.py).
 
-Uses the stand-in board in connect4_test_board.py until the team's shared
-GameState class is ready.
+Run from the project folder:
+    python -m pytest tests/test_mcts.py -v
+
+Uses the stand-in state in tests/connect4_test_board.py, which follows the
+GameState protocol in agents/base_agent.py, until Role 1's shared class exists.
+Players are 0 and 1; player 0 moves first.
 """
 
 import math
 import random
 
 from connect4_test_board import Connect4State, state_from_moves
-from standard_mcts import (
+from agents.standard_mcts import (
     MCTS,
     Node,
     make_random_rollout_evaluator,
@@ -81,7 +83,7 @@ def test_visit_distribution():
 
     assert abs(sum(dist.values()) - 1.0) < 1e-9, f"sums to {sum(dist.values())}"
     assert dist[best] == max(dist.values()), f"best_move {best} not most likely: {dist}"
-    assert set(dist) == set(s.legal_moves())
+    assert set(dist) == set(s.legal_actions())
 
 
 # ---------------------------------------------------------------------------
@@ -90,7 +92,7 @@ def test_visit_distribution():
 def test_takes_immediate_win():
     # X has three in a row on the bottom (cols 0, 1, 2); X to move; col 3 wins.
     s = state_from_moves([0, 0, 1, 1, 2, 6])
-    assert s.to_play() == 1
+    assert s.current_player == 0
     move = mcts_move(s, num_simulations=200)
     assert move == 3, f"expected 3, got {move}\n{s}"
 
@@ -98,7 +100,7 @@ def test_takes_immediate_win():
 def test_blocks_immediate_threat():
     # X threatens col 3 on the bottom row; O to move must block.
     s = state_from_moves([0, 6, 1, 6, 2])
-    assert s.to_play() == 2
+    assert s.current_player == 1
     move = mcts_move(s, num_simulations=400)
     assert move == 3, f"expected 3, got {move}\n{s}"
 
@@ -107,16 +109,16 @@ def test_blocks_immediate_threat():
 # 3. Full games
 # ---------------------------------------------------------------------------
 def play_game(agent_x, agent_o, rng: random.Random):
-    """Agents are functions (state, rng) -> move. Returns winner (1, 2, or None)."""
+    """Agents are functions (state, rng) -> move. Returns winner (0, 1, or None)."""
     s = Connect4State()
     while not s.is_terminal():
-        agent = agent_x if s.to_play() == 1 else agent_o
-        s.play(agent(s, rng))
+        agent = agent_x if s.current_player == 0 else agent_o
+        s = s.apply_action(agent(s, rng))
     return s.winner()
 
 
 def random_agent(state, rng):
-    return rng.choice(state.legal_moves())
+    return rng.choice(state.legal_actions())
 
 
 def make_mcts_agent(num_simulations):
@@ -131,9 +133,9 @@ def test_beats_random(num_games: int = 20, num_simulations: int = 100):
     wins = 0
     for g in range(num_games):
         if g % 2 == 0:  # alternate who goes first
-            wins += play_game(mcts_agent, random_agent, rng) == 1
+            wins += play_game(mcts_agent, random_agent, rng) == 0
         else:
-            wins += play_game(random_agent, mcts_agent, rng) == 2
+            wins += play_game(random_agent, mcts_agent, rng) == 1
     print(f"  MCTS({num_simulations}) vs random: {wins}/{num_games} wins")
     assert wins >= int(0.9 * num_games)
 
@@ -145,9 +147,9 @@ def test_more_simulations_helps(num_games: int = 20, low: int = 4, high: int = 2
     strong_wins = 0
     for g in range(num_games):
         if g % 2 == 0:
-            strong_wins += play_game(strong, weak, rng) == 1
+            strong_wins += play_game(strong, weak, rng) == 0
         else:
-            strong_wins += play_game(weak, strong, rng) == 2
+            strong_wins += play_game(weak, strong, rng) == 1
     print(f"  MCTS({high}) vs MCTS({low}): {strong_wins}/{num_games} wins")
     assert strong_wins > num_games // 2
 
