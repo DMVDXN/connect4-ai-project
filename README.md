@@ -1,4 +1,4 @@
-Role 1: Environment, Reference Agents & Network
+Role 1: Environment, Reference Agents & Network (Landon)
 
 Set up the Connect Four environment and fast shared game-state functions (copy board, legal moves, make move, check winner)
 Implement random, rule-based, and minimax (depth 6) agents
@@ -7,7 +7,7 @@ Build the small convolutional policy/value network and its training step (policy
 
 Reasoning: the reference agents are the quickest part of the original Role 1, so this role has room for the network, and it already owns the board representation the network needs.
 
-Role 2: Standard MCTS & Self-Play (you)
+Role 2: Standard MCTS & Self-Play (Kennedy)
 
 Implement shared MCTS components with replaceable root selection, leaf evaluation, and per-node priors
 Implement standard MCTS with UCT and random rollouts
@@ -16,7 +16,7 @@ Run self-play games with PUCT to produce training data (positions, visit probabi
 
 Reasoning: the proposal says self-play uses PUCT, which is your search, so generating the training data belongs with you.
 
-Role 3: Gumbel-Style MCTS
+Role 3: Gumbel-Style MCTS (Amari)
 
 Implement Gumbel sampling without replacement and sequential halving at the root
 Implement the no-network version (uniform prior, which reduces to sequential halving)
@@ -25,7 +25,7 @@ Support different simulation budgets and test both versions
 
 Reasoning: the network version is a real addition to Role 3's work, not just a setting change, since it uses the policy's outputs in the sampling and scoring.
 
-Role 4: Infrastructure, Training Runs & Evaluation
+Role 4: Infrastructure, Training Runs & Evaluation (Daniel)
 
 Set up the repo, dependencies, and a common agent interface
 Run the training loop (connecting Role 2's self-play and Role 1's network) across three seeds, and save checkpoints
