@@ -71,9 +71,9 @@ def make_random_rollout_evaluator(rng: random.Random) -> Evaluator:
             rollout_state = rollout_state.apply_action(rng.choice(rollout_state.legal_actions()))
 
         # 4. value = +1 if perspective player won, -1 if lost, 0 if draw
-        if state.is_terminal():                           # terminal: value from perspective of state.to_play() (who would move next)
-            value = float(rollout_state.reward(perspective_player))
-            return priors, value
+        # terminal: value from perspective of state.to_play() (who would move next)
+        value = float(rollout_state.reward(perspective_player))
+        return priors, value
     return evaluate
 # ---------------------------------------------------------------------------
 # The search itself.
