@@ -6,24 +6,12 @@ Standard MCTS (UCT/PUCT) and shared search components for the Connect Four proje
 
 import math
 import random
-from typing import Callable, Dict, List, Optional, Protocol, Tuple
-
-
-# ---------------------------------------------------------------------------
-# Game-state interface
-# ---------------------------------------------------------------------------
-class GameState(Protocol):
-    def copy(self) -> "GameState": ...
-    def legal_moves(self) -> List[int]: ...      # columns 0..6
-    def play(self, move: int) -> None: ...        # mutates in place
-    def is_terminal(self) -> bool: ...
-    def winner(self) -> Optional[int]: ...        # player id, or None for draw/ongoing
-    def to_play(self) -> int: ...                 # player id whose turn it is
-
+from typing import Callable, Dict, List, Optional, Tuple
+from agents.base_agent import GameState
 
 # An evaluator takes a state and returns (priors, value):
 #   priors: dict move -> probability over legal moves
-#   value:  float in [-1, 1] from the perspective of state.to_play()
+#   value:  float in [-1, 1] from the perspective of state.current_player
 Evaluator = Callable[[GameState], Tuple[Dict[int, float], float]]
 
 
@@ -70,32 +58,23 @@ def puct_score(parent: Node, child: Node, c_puct: float = 1.5) -> float:
 def make_random_rollout_evaluator(rng: random.Random) -> Evaluator:
     def evaluate(state: GameState) -> Tuple[Dict[int, float], float]:
         # 1. priors = uniform over state.legal_moves()
-        legal_moves = state.legal_moves()
+        legal_moves = state.legal_actions()
         priors = {m: 1 / len(legal_moves) for m in legal_moves} if legal_moves else {}        # Safety check for return an empty priors dictionary when there are no legal moves
 
         # 2. remember who is to move at the START (perspective player)
-        perspective_player = state.to_play()
+        perspective_player = state.current_player
 
         # 3. on a COPY, play rng.choice(legal moves) until terminal
-        state_copy = state.copy()
+        rollout_state = state
 
-        while not state_copy.is_terminal():
-            state_copy.play(rng.choice(state_copy.legal_moves()))
+        while not rollout_state.is_terminal():
+            rollout_state = rollout_state.apply_action(rng.choice(rollout_state.legal_actions()))
 
         # 4. value = +1 if perspective player won, -1 if lost, 0 if draw
-        winner = state_copy.winner()
-
-        if winner == perspective_player:
-            value = 1.0                                # Win
-        elif winner is None or winner == 0:
-            value = 0.0                                # Draw
-        else:
-            value = -1.0                               # Loss
-
-        return priors, value                           # Return Priors & W/L/D
-
+        if state.is_terminal():                           # terminal: value from perspective of state.to_play() (who would move next)
+            value = float(rollout_state.reward(perspective_player))
+            return priors, value
     return evaluate
-
 # ---------------------------------------------------------------------------
 # The search itself.
 # ---------------------------------------------------------------------------
@@ -120,7 +99,7 @@ class MCTS:
         self._expand(root, root_state)
         # self.num_simulations times calling self._simulate on a COPY of root_state.
         for _ in range(self.num_simulations):
-            self._simulate(root, root_state.copy())
+            self._simulate(root, root_state)
         return root
 
     def _simulate(self, root: Node, state: GameState) -> None:
@@ -129,7 +108,7 @@ class MCTS:
 
         # 1. SELECT: walk down from root while node is expanded and state not terminal.
         while not state.is_terminal() and node.is_expanded():
-              if node is root and self.root_selector is not None:                           # At the root, use self.root_selector(root) if it is set; otherwise
+              if node is root and self.root_selector is not None:                              # At the root, use self.root_selector(root) if it is set; otherwise
                   move = self.root_selector(root)
               else:
                 move = max(
@@ -137,22 +116,16 @@ class MCTS:
                     key=lambda move: self.select_score(node, node.children[move]),             # pick the child maximizing self.select_score(node, child).
                 )
 
-              state.play(move)                                                              # Apply chosen move to `state`
+              state = state.apply_action(move)                                                 # Apply chosen move to `state`
 
               node = node.children[move]
-              path.append(node)                                                             # keep a path of nodes.
+              path.append(node)                                                                # keep a path of nodes.
 
         # 2. EVALUATE:
         if state.is_terminal():                           # terminal: value from perspective of state.to_play() (who would move next)
-            winner = state.winner()
-            if winner == state.to_play():                 # Win
-                value = 1.0
-            elif winner is None or winner == 0:           # Draw
-                value = 0.0
-            else:                                         # Loss
-                value = -1.0
+            value = float(state.reward(state.current_player))
         else:
-          value = self._expand(node,state)        # otherwise: value(W/L/D) = self._expand(leaf, state)
+            value = self._expand(node, state)
 
         # 3. BACKUP: self._backup(path, value)
         self._backup(path, value)
@@ -162,7 +135,7 @@ class MCTS:
         priors, value = self.evaluator(state)
 
         # Create one child per legal move with its prior and parent
-        for move in state.legal_moves():
+        for move in state.legal_actions():
           node.children[move] = Node(
             prior = priors.get(move, 0.0),
             parent = node
