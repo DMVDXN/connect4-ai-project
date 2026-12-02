@@ -232,3 +232,103 @@ def from_pettingzoo_observation(
 check_win = has_won
 check_winner = winner
 
+
+class Connect4State:
+    """Gameplay state built on the shared board functions.
+
+    This class adapts the functional API above to the ``GameState`` protocol
+    used by the MCTS agents. It keeps the canonical representation: an
+    ``int8`` NumPy board with empty cells ``0`` and players ``1``/``-1``.
+    ``apply_action`` returns a new state, so search branches never mutate one
+    another or the state held by the caller.
+    """
+
+    def __init__(
+        self,
+        board: np.ndarray | None = None,
+        current_player: int = PLAYER_ONE,
+        moves_played: int | None = None,
+    ) -> None:
+        """Create a state from a board, defaulting to a fresh starting state.
+
+        Args:
+            board: Optional canonical ``(6, 7)`` board. It is copied.
+            current_player: Player whose turn it is, either ``1`` or ``-1``.
+            moves_played: Optional move count. If omitted, occupied cells are
+                counted. Normal gameplay should use the default.
+        """
+
+        self.board = initial_board() if board is None else copy_board(board)
+        _validate_player(current_player)
+        if moves_played is None:
+            moves_played = int(np.count_nonzero(self.board))
+        if not 0 <= moves_played <= ROWS * COLS:
+            raise ValueError("moves_played must be between 0 and 42")
+        self._player = current_player
+        self.moves_played = int(moves_played)
+        self._winner = winner(self.board)
+
+    @property
+    def current_player(self) -> int:
+        """Return the player to move using the shared ``1``/``-1`` encoding."""
+
+        return self._player
+
+    def legal_actions(self) -> list[int]:
+        """Return legal column actions, or an empty list after game end."""
+
+        if self.is_terminal():
+            return []
+        return legal_moves(self.board)
+
+    def apply_action(self, action: int) -> "Connect4State":
+        """Return a child state after the current player drops in *action*."""
+
+        if action not in self.legal_actions():
+            raise ValueError(f"illegal action {action}\n{self}")
+
+        child_board = apply_move(self.board, action, self._player)
+        return Connect4State(
+            child_board,
+            current_player=switch_player(self._player),
+            moves_played=self.moves_played + 1,
+        )
+
+    def is_terminal(self) -> bool:
+        """Return whether this state contains a win or the board is full."""
+
+        return self._winner != EMPTY or self.moves_played == ROWS * COLS
+
+    def reward(self, player: int) -> float:
+        """Return ``+1``, ``-1``, or ``0`` for *player* at this state."""
+
+        return float(reward(self.board, player))
+
+    def winner(self) -> int:
+        """Return the winning player, or ``0`` when there is no winner."""
+
+        return self._winner
+
+    def __str__(self) -> str:
+        """Render the board with the physical bottom row shown first."""
+
+        symbols = {EMPTY: ".", PLAYER_ONE: "X", PLAYER_TWO: "O"}
+        rows = [
+            " ".join(symbols[int(cell)] for cell in self.board[row])
+            for row in reversed(range(ROWS))
+        ]
+        return "\n".join(rows) + "\n0 1 2 3 4 5 6"
+
+
+def state_from_moves(moves: list[int] | tuple[int, ...]) -> Connect4State:
+    """Build a state by applying alternating column actions.
+
+    The first move belongs to Player 1. This helper is convenient for tests,
+    examples, and deterministic experiment setup.
+    """
+
+    state = Connect4State()
+    for action in moves:
+        state = state.apply_action(action)
+    return state
+

@@ -21,6 +21,26 @@ An action is a column integer from `0` through `6`. A move drops into the
 lowest empty row in that column. `apply_move` copies before writing, so the
 parent state remains unchanged.
 
+## Gameplay state wrapper
+
+`Connect4State` in `environment.py` is the gameplay-facing wrapper around the
+shared functions above. It keeps the same NumPy board representation and adds
+the protocol methods required by the search agents:
+
+- `current_player` identifies the player to move as `1` or `-1`.
+- `legal_actions()` returns legal columns and returns `[]` after a win or draw.
+- `apply_action(column)` delegates gravity and validation to `apply_move`,
+  switches players, increments `moves_played`, and returns a new state.
+- `is_terminal()` checks the cached winner and the 42-cell board limit.
+- `reward(player)` delegates perspective scoring to the shared `reward`
+  function.
+- `winner()` returns the winner or `0`; `__str__()` prints a readable board.
+
+`state_from_moves([3, 3, 2])` is a deterministic setup helper. It starts
+with Player 1 and alternates players while applying the same gameplay
+transition used by real games and MCTS. This preserves the useful test-state
+features without maintaining a second list-based Connect Four implementation.
+
 ## Function map
 
 - `initial_board()` creates the empty state.
@@ -297,8 +317,9 @@ point between the shallow rule policy and the later UCT/Gumbel MCTS agents.
 
 `tests/test_environment.py` covers initialization, copying, legal moves and
 masks, gravity, invalid inputs, player switching, all win directions, draws,
-terminal states, perspective rewards, PettingZoo round trips, and a legal
-sequence/mask compatibility check. `tests/test_reference_agents.py` covers
+terminal states, perspective rewards, PettingZoo round trips, the
+`Connect4State` gameplay wrapper, and a legal sequence/mask compatibility
+check. `tests/test_reference_agents.py` covers
 legal random actions, seeded reproducibility, immediate wins, blocking,
 center preference, terminal boards, and input immutability.
 `tests/test_minimax_agent.py` covers minimax winning and blocking moves, legal
