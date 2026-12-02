@@ -18,13 +18,13 @@ class GameState(Protocol):
     """What agents can rely on from a game state.
 
     The concrete class lives in `environment.py` (Role 1). This protocol lists
-    the operations agents use, so search code can be written against it before
-    the environment is finished. Columns are numbered 0-6 and players 0 and 1.
+    the operations agents use. Columns are numbered 0-6 and players are
+    encoded as 1 and -1, matching the shared NumPy board representation.
     """
 
     @property
     def current_player(self) -> int:
-        """The player (0 or 1) whose turn it is."""
+        """The player (1 or -1) whose turn it is."""
         ...
 
     def legal_actions(self) -> list[int]:

@@ -5,6 +5,7 @@ from environment import (
     apply_move,
     check_win,
     copy_board,
+    Connect4State,
     from_pettingzoo_observation,
     has_won,
     initial_board,
@@ -16,6 +17,7 @@ from environment import (
     switch_player,
     to_pettingzoo_observation,
     winner,
+    state_from_moves,
 )
 
 
@@ -136,6 +138,31 @@ def test_pettingzoo_rejects_overlapping_planes():
     planes[5, 0] = [1, 1]
     with pytest.raises(ValueError, match="both observation planes"):
         from_pettingzoo_observation(planes, 1)
+
+
+def test_connect4_state_wraps_shared_board_functions():
+    state = Connect4State()
+    child = state.apply_action(3)
+
+    assert state.current_player == 1
+    assert child.current_player == -1
+    assert state.moves_played == 0
+    assert child.moves_played == 1
+    assert child.board[5, 3] == 1
+    assert state.legal_actions() == list(range(7))
+    assert child.legal_actions() == list(range(7))
+    assert not child.is_terminal()
+    assert child.reward(1) == 0.0
+
+
+def test_state_from_moves_and_board_rendering():
+    state = state_from_moves([3, 3, 2])
+
+    assert state.current_player == -1
+    assert state.moves_played == 3
+    assert state.board[5, 3] == 1
+    assert state.board[4, 3] == -1
+    assert "0 1 2 3 4 5 6" in str(state)
 
 
 def test_pettingzoo_compatible_sequence_matches_gravity_and_mask():
