@@ -146,7 +146,16 @@ Work in three phases so a working tournament exists early and training starts as
 > [!NOTE]
 > If training runs late or the network ends up weak, the comparisons still run; report the network's strength honestly.
 
----
+TRAINING EXAMPLE FORMAT (interface 5; confirm with Landon and Daniel):
+  state   the position BEFORE the move (a Connect4State). Converting it to
+          the network's input encoding is Role 1's job, so we store the
+          state itself rather than guessing the encoding.
+  player  the player to move in that position (1 or -1)
+  policy  list of 7 floats, one per column, summing to 1; 0.0 for full
+          columns. This is the search's visit distribution: the network's
+          policy training target.
+  value   the final game result from `player`'s perspective: +1 win,
+          -1 loss, 0 draw. The network's value training target.
 
 ## Responsibility Summary
 
