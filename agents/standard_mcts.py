@@ -94,9 +94,7 @@ class MCTS:
         self.rng = random.Random(seed)
 
     def run(self, root_state: GameState) -> Node:
-        root = Node()
-        # expand the root once (call self._expand), then loop
-        self._expand(root, root_state)
+        root = self.new_root(root_state)
         # self.num_simulations times calling self._simulate on a COPY of root_state.
         for _ in range(self.num_simulations):
             self._simulate(root, root_state)
