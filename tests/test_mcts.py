@@ -147,9 +147,9 @@ def test_more_simulations_helps(num_games: int = 20, low: int = 4, high: int = 2
     strong_wins = 0
     for g in range(num_games):
         if g % 2 == 0:
-            strong_wins += play_game(strong, weak, rng) == 0
+            strong_wins += play_game(strong, weak, rng) == 1
         else:
-            strong_wins += play_game(weak, strong, rng) == 1
+            strong_wins += play_game(weak, strong, rng) == -1
     print(f"  MCTS({high}) vs MCTS({low}): {strong_wins}/{num_games} wins")
     assert strong_wins > num_games // 2
 
