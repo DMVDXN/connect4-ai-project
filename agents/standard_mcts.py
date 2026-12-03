@@ -7,7 +7,7 @@ Standard MCTS (UCT/PUCT) and shared search components for the Connect Four proje
 import math
 import random
 from typing import Callable, Dict, List, Optional, Tuple
-from agents.base_agent import GameState
+from agents.base_agent import Agent, GameState
 
 # An evaluator takes a state and returns (priors, value):
 #   priors: dict move -> probability over legal moves
@@ -228,3 +228,36 @@ class MCTS:
           return {move: 1.0 / len(root.children) for move in root.children.keys()}                                 # Guard against a total of zero
 
         return {move: count / total_visits for move, count in zip(root.children.keys(), visit_counts)}             # Normalize visit counts to probabilities
+
+class StandardMCTSAgent(Agent):
+    """Standard MCTS (UCT + random rollouts by default) as a tournament agent."""
+
+    def __init__(
+        self,
+        num_simulations: int,
+        seed: int | None = None,
+        name: str | None = None,
+        select_score: Callable[[Node, Node], float] = uct_score,
+    ):
+        super().__init__(seed=seed, name=name or f"UCT-{num_simulations}")                                        # call the base class so self.rng and self.name get set up:
+
+        self.num_simulations = num_simulations                                                                    # store num_simulations and select_score on self
+        self.select_score = select_score
+
+
+    def select_action(self, state: GameState) -> int:
+        
+        move_seed = int(self.rng.integers(10**9))                                                                 # Generate a reproducible seed for this move.    
+        
+        #build a fresh MCTS
+        search = MCTS(
+          num_simulations = self.num_simulations,
+          evaluator = make_random_rollout_evaluator(random.Random(move_seed)),
+          select_score = self.select_score,
+          seed = move_seed,
+        )
+
+
+        # run the search on `state` and return search.best_move(root).
+        root = search.run(state)
+        return search.best_move(root)
