@@ -2,14 +2,17 @@
 
 These agents intentionally use the shared functions in :mod:`environment`
 instead of maintaining a second implementation of Connect Four rules.  Both
-agents expose the same ``select_action(board, player) -> int`` interface so
-experiments can swap policies without changing the game loop.
+agents subclass the common :class:`agents.base_agent.Agent` and implement
+``select_action(state) -> int``, so the tournament code can run them like any
+other agent.  Each agent also exposes ``choose_move(board, player)`` for
+callers that work directly with raw NumPy boards (tests, rollouts).
 """
 
 from __future__ import annotations
 
 import numpy as np
 
+from agents.base_agent import Agent, GameState
 from environment import (
     COLS,
     apply_move,
@@ -20,28 +23,34 @@ from environment import (
 )
 
 
-class RandomAgent:
+class RandomAgent(Agent):
     """Select a legal column uniformly at random.
 
     Args:
         seed: Optional seed for reproducible independent random streams.
+        name: Optional label for tournament results.
 
     A NumPy ``Generator`` is kept on the agent so repeated calls advance the
     stream naturally, while two agents created with the same seed produce the
     same action sequence.
     """
 
-    def __init__(self, seed: int | None = None):
-        self.rng = np.random.default_rng(seed)
+    def __init__(self, seed: int | None = None, name: str | None = None):
+        super().__init__(seed=seed, name=name)
 
-    def select_action(self, board: np.ndarray, player: int) -> int:
-        """Return one legal action chosen uniformly from the current state."""
+    def select_action(self, state: GameState) -> int:
+        """Return one legal action for the player to move in *state*."""
+
+        return self.choose_move(state.board, state.current_player)
+
+    def choose_move(self, board: np.ndarray, player: int) -> int:
+        """Return one legal action chosen uniformly from a raw board."""
 
         moves = _available_actions(board, player)
         return int(self.rng.choice(moves))
 
 
-class RuleBasedAgent:
+class RuleBasedAgent(Agent):
     """Play immediate tactics first, then choose the most central column.
 
     Priority order:
@@ -55,7 +64,15 @@ class RuleBasedAgent:
     for wins and blocks, then uses a positional preference.
     """
 
-    def select_action(self, board: np.ndarray, player: int) -> int:
+    def __init__(self, seed: int | None = None, name: str | None = None):
+        super().__init__(seed=seed, name=name)
+
+    def select_action(self, state: GameState) -> int:
+        """Return the highest-priority legal action for the player to move."""
+
+        return self.choose_move(state.board, state.current_player)
+
+    def choose_move(self, board: np.ndarray, player: int) -> int:
         """Return the highest-priority legal action for *player*.
 
         Hypothetical boards are created with ``apply_move``.  Since that
