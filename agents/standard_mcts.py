@@ -52,20 +52,15 @@ def puct_score(parent: Node, child: Node, c_puct: float = 1.5) -> float:
 
     return q + c_puct * p * math.sqrt(max(N, 1)) / (1 + n) # Q(child) + c_puct * P(child) * sqrt(N(parent)) / (1 + N(child))
 
-def random_argmax(scores: Dict[int, float], rng: random.Random) -> int
+def random_argmax(scores: Dict[int, float], rng: random.Random) -> int:
     # Return a key with the highest score, breaking ties randomly with rng.
     
-    # TODO 1: If `scores` is empty, raise a ValueError (there is nothing to choose).
-    
-    # TODO 2: Find the highest score among the dictionary's values.
-    #
-    # TODO 3: Collect every key whose score equals that highest score.
-    #         (A list comprehension over scores.items() works well.)
-    #
-    # TODO 4: Return rng.choice(...) of that list.
-    #         Use the rng passed in, not the random module, so results stay
-    #         reproducible from the seed.
-    raise NotImplementedError
+    if scores == {}:
+        raise ValueError("Scores is empty")                                           # If scores is empty, raise a ValueError (there is nothing to choose).
+
+    max_score = max(scores.values())                                                  # Find the highest score among the dictionary's values.
+    best_keys = [key for key, score in scores.items() if score == max_score]          # Collect every key whose score equals that highest score.
+    return rng.choice(best_keys)     
 # ---------------------------------------------------------------------------
 # Leaf evaluators.
 # ---------------------------------------------------------------------------
