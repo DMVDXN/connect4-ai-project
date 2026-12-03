@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from agents.base_agent import Agent, GameState
 from environment import (
     COLS,
     EMPTY,
@@ -113,7 +114,7 @@ def center_first_moves(board: np.ndarray) -> list[int]:
     return sorted(legal_moves(board), key=lambda column: (abs(column - COLS // 2), column))
 
 
-class MinimaxAgent:
+class MinimaxAgent(Agent):
     """Choose actions with depth-limited minimax and optional alpha-beta pruning.
 
     Args:
@@ -121,6 +122,9 @@ class MinimaxAgent:
             player; the default is six plies, not six complete turns.
         use_alpha_beta: If true, prune branches whose value cannot affect the
             final decision.  Setting false gives a plain minimax baseline.
+        seed: Passed to the common ``Agent`` base class.  The search itself is
+            deterministic, so the seed does not change which move is chosen.
+        name: Optional label for tournament results.
 
     Attributes:
         last_nodes_searched: Number of board positions visited by the most
@@ -128,7 +132,14 @@ class MinimaxAgent:
         last_prunes: Number of recursive branches cut by alpha-beta bounds.
     """
 
-    def __init__(self, depth: int = 6, use_alpha_beta: bool = True):
+    def __init__(
+        self,
+        depth: int = 6,
+        use_alpha_beta: bool = True,
+        seed: int | None = None,
+        name: str | None = None,
+    ):
+        super().__init__(seed=seed, name=name)
         if not isinstance(depth, (int, np.integer)) or int(depth) < 1:
             raise ValueError("depth must be a positive integer")
         self.depth = int(depth)
@@ -136,8 +147,13 @@ class MinimaxAgent:
         self.last_nodes_searched = 0
         self.last_prunes = 0
 
-    def select_action(self, board: np.ndarray, player: int) -> int:
-        """Return the best legal action for *player* under the configured search."""
+    def select_action(self, state: GameState) -> int:
+        """Return the best legal action for the player to move in *state*."""
+
+        return self.choose_move(state.board, state.current_player)
+
+    def choose_move(self, board: np.ndarray, player: int) -> int:
+        """Return the best legal action for *player* on a raw board."""
 
         if is_terminal(board):
             raise ValueError("cannot select an action from a terminal board")

@@ -104,11 +104,17 @@ metadata in a search node, but the pure functions are the correctness baseline.
 
 ## Reference agents
 
-`agents/reference_agents.py` defines two agents with the same interface:
+`agents/reference_agents.py` defines two agents. Like every agent in the
+project, they subclass `Agent` from `agents/base_agent.py`, so the tournament
+can call them with a game state:
 
 ```python
-action = agent.select_action(board, player)
+action = agent.select_action(state)          # tournament / common interface
+action = agent.choose_move(board, player)    # same decision on a raw board
 ```
+
+`select_action` reads `state.board` and `state.current_player` and passes them
+to `choose_move`, so both calls always give the same answer.
 
 `RandomAgent` calls the shared `legal_moves` function and samples uniformly
 from the returned columns using a NumPy random generator. A seed makes the
@@ -188,7 +194,7 @@ or value networks.
 use_alpha_beta=True)`. It uses the same interface as the other agents:
 
 ```python
-action = MinimaxAgent(depth=6).select_action(board, player)
+action = MinimaxAgent(depth=6).select_action(state)
 ```
 
 ### Functions and parameters
@@ -206,7 +212,9 @@ action = MinimaxAgent(depth=6).select_action(board, player)
   pruning is enabled. Depth 6 means six individual moves, not six complete
   turns (a complete turn contains one move by each player, so six turns would
   be twelve plies).
-- `select_action(board, player)` evaluates each legal root move and returns
+- `select_action(state)` is the common-interface entry point; it calls
+  `choose_move(state.board, state.current_player)`.
+- `choose_move(board, player)` evaluates each legal root move and returns
   the action with the largest backed-up value. It initializes the root as a
   maximizing node because values are measured for the requested player.
 - `_minimax(board, depth_remaining, player_to_move, root_player, alpha, beta)`
@@ -261,7 +269,7 @@ Consider this abstract two-ply tree from Player 1's perspective:
 
 At the `A` node, the opponent minimizes, so `min(+4, +2) = +2`. At the `B`
 node, `min(+1, +3) = +1`. Back at the root, Player 1 maximizes and chooses
-`A`, because `max(+2, +1) = +2`. In Python, the root loop in `select_action`
+`A`, because `max(+2, +1) = +2`. In Python, the root loop in `choose_move`
 performs the first max operation, while `_minimax` performs the MIN operation
 when `player_to_move` is the opponent and the MAX operation when it equals
 `root_player`.

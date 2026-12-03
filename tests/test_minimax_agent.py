@@ -7,7 +7,13 @@ from agents.minimax_agent import (
     center_first_moves,
     evaluate_board,
 )
-from environment import apply_move, initial_board, legal_moves
+from agents.base_agent import Agent
+from environment import Connect4State, apply_move, initial_board, legal_moves
+
+
+def state_for(board, player):
+    """Wrap a raw board as the GameState the tournament passes to agents."""
+    return Connect4State(board, current_player=player)
 
 
 def play(moves):
@@ -22,20 +28,20 @@ def test_minimax_selects_immediate_winning_move():
     board = play([(0, 1), (6, -1), (1, 1), (6, -1), (2, 1)])
 
     agent = MinimaxAgent(depth=2)
-    assert agent.select_action(board, 1) == 3
+    assert agent.select_action(state_for(board, 1)) == 3
 
 
 def test_minimax_blocks_immediate_loss():
     board = play([(0, -1), (6, 1), (1, -1), (6, 1), (2, -1)])
 
-    assert MinimaxAgent(depth=2).select_action(board, 1) == 3
+    assert MinimaxAgent(depth=2).select_action(state_for(board, 1)) == 3
 
 
 def test_minimax_actions_are_legal_and_center_ordering_is_used():
     board = initial_board()
     agent = MinimaxAgent(depth=1)
 
-    action = agent.select_action(board, 1)
+    action = agent.select_action(state_for(board, 1))
 
     assert action in legal_moves(board)
     assert center_first_moves(board) == [3, 2, 4, 1, 5, 0, 6]
@@ -55,7 +61,7 @@ def test_minimax_rejects_terminal_board():
     board = play([(0, 1), (1, -1), (0, 1), (1, -1), (0, 1), (1, -1), (0, 1)])
 
     with pytest.raises(ValueError, match="terminal"):
-        MinimaxAgent().select_action(board, 1)
+        MinimaxAgent().select_action(state_for(board, 1))
 
 
 def test_depth_is_configurable_and_depth_six_is_default():
@@ -70,8 +76,8 @@ def test_alpha_beta_search_visits_no_more_nodes_and_prunes():
     plain = MinimaxAgent(depth=4, use_alpha_beta=False)
     pruned = MinimaxAgent(depth=4, use_alpha_beta=True)
 
-    plain.select_action(board, 1)
-    pruned.select_action(board, 1)
+    plain.select_action(state_for(board, 1))
+    pruned.select_action(state_for(board, 1))
 
     assert pruned.last_nodes_searched <= plain.last_nodes_searched
     assert pruned.last_prunes > 0
@@ -81,7 +87,7 @@ def test_minimax_does_not_modify_input_board():
     board = play([(3, 1), (2, -1)])
     original = board.copy()
 
-    MinimaxAgent(depth=2).select_action(board, 1)
+    MinimaxAgent(depth=2).select_action(state_for(board, 1))
 
     np.testing.assert_array_equal(board, original)
 
