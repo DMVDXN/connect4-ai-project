@@ -49,10 +49,10 @@ step "Installing dependencies (this can take a few minutes the first time)"
 "$VENV_PY" -m pip install -r requirements.txt || fail "pip install failed; see the error above"
 
 # 4. Check the Connect Four environment
-step "Checking that PettingZoo Connect Four loads"
-"$VENV_PY" -c "from pettingzoo.classic import connect_four_v3; env = connect_four_v3.env(); env.reset(); print('Connect Four environment OK')" \
+step "Checking that the Connect Four environment loads"
+"$VENV_PY" -c "from environment import state_from_moves; s = state_from_moves([3, 3, 2]); print(s); print('Connect Four environment OK')" \
     || fail "Connect Four environment failed to load"
-
+    
 # 5. Run the tests
 step "Running tests"
 "$VENV_PY" -m pytest -q || fail "some tests failed; see the output above"
