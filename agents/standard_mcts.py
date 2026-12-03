@@ -102,7 +102,7 @@ class MCTS:
             self._simulate(root, root_state)
         return root
 
-def new_root(self, root_state: GameState) -> Node:
+    def new_root(self, root_state: GameState) -> Node:
         node = Node()
         self._expand(node, root_state)
         return node
