@@ -102,6 +102,46 @@ class MCTS:
             self._simulate(root, root_state)
         return root
 
+def new_root(self, root_state: GameState) -> Node:
+        node = Node()
+        self._expand(node, root_state)
+        return node
+
+    def simulate_root_action(self, root: Node, root_state: GameState, action: int) -> float:
+        # one simulation forced through `action` at the root
+                                                 
+        state = root_state.apply_action(action)                                                # Apply `action` to root_state, move to root.children[action]
+        
+        action_node = root.children[action]
+        node = action_node
+        path = [root, node]                                                                    # start the path as [root, that child].
+
+        # 1. SELECT: walk down from root while node is expanded and state not terminal.
+        while not state.is_terminal() and node.is_expanded():                                  # At the root, use self.root_selector(root) if it is set; otherwise
+            move = max(
+              node.children,
+              key=lambda move: self.select_score(node, node.children[move]),             # pick the child maximizing self.select_score(node, child).
+            )
+
+            state = state.apply_action(move)                                                 # Apply chosen move to `state`
+
+            node = node.children[move]
+            path.append(node)                                                                # keep a path of nodes.
+
+        # 2. EVALUATE:
+        if state.is_terminal():                                                                # terminal: value from perspective of state.to_play() (who would move next)
+            value = float(state.reward(state.current_player))
+        else:
+            value = self._expand(node, state)
+
+        # 3. BACKUP: self._backup(path, value)
+        before = root.children[action].value_sum
+        self._backup(path, value)
+
+        # 4. Return the value from the ROOT player's perspective.
+        after = action_node.value_sum
+        return after - before
+
     def _simulate(self, root: Node, state: GameState) -> None:
         node = root
         path = [node]
