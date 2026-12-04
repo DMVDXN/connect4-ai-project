@@ -4,6 +4,8 @@ Plays full games with MCTS on both sides and records one training example
 per move. make_search_factory builds the search for UCT (random rollouts)
 or PUCT (with a network evaluator).
 
+Self-play samples moves in proportion to visit counts for the first 16 moves (8 per player), then plays the most-visited move.
+
 TrainingExample fields:
   state   the position before the move (a Connect4State)
   player  the player to move in that position (1 or -1)
@@ -32,7 +34,7 @@ class TrainingExample:
 
 
 def visit_policy_vector(distribution: Dict[int, float], num_actions: int = COLS) -> List[float]:
-    # TODO: turn {column: probability} into a list of length num_actions.
+    # turn {column: probability} into a list of length num_actions.
     length = num_actions
     policy = [0.0] * length
     for column, probability in distribution.items():
@@ -46,7 +48,7 @@ def choose_self_play_move(
     exploration_moves: int,
     rng: random.Random,
 ) -> int:
-    # TODO: pick the move to actually play.
+    # pick the move to actually play.
     if move_number < exploration_moves:
         return rng.choices(list(distribution.keys()), weights=list(distribution.values()))[0]
     else:
@@ -55,7 +57,7 @@ def choose_self_play_move(
 def play_self_play_game(
     make_search: Callable[[int], MCTS],
     rng: random.Random,
-    exploration_moves: int = 10,
+    exploration_moves: int = 16,
     initial_state: Connect4State | None = None,
 ) -> List[TrainingExample]:
 
@@ -97,7 +99,7 @@ def generate_self_play_data(
     make_search: Callable[[int], MCTS],
     num_games: int,
     seed: int = 0,
-    exploration_moves: int = 10,
+    exploration_moves: int = 16,
 ) -> List[TrainingExample]:
     # play num_games games with one random.Random(seed) and return all their examples in a single list.
     rng = random.Random(seed)
