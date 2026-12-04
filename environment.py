@@ -111,7 +111,7 @@ def has_won(board: np.ndarray, player: int) -> bool:
     _validate_player(player)
 
     # Checking only starts of four-cell windows avoids allocating many slices.
-    for row in reversed(range(ROWS)):
+    for row in range(ROWS):
         for col in range(COLS):
             if board[row, col] != player:
                 continue
@@ -310,12 +310,12 @@ class Connect4State:
         return self._winner
 
     def __str__(self) -> str:
-        """Render the board with the physical bottom row shown first."""
+        """Render the board with the physical bottom just above the column numbers."""
 
         symbols = {EMPTY: ".", PLAYER_ONE: "X", PLAYER_TWO: "O"}
         rows = [
             " ".join(symbols[int(cell)] for cell in self.board[row])
-            for row in reversed(range(ROWS))
+            for row in range(ROWS)
         ]
         return "\n".join(rows) + "\n0 1 2 3 4 5 6"
 
