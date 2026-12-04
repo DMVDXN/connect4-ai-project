@@ -154,6 +154,8 @@ def main() -> None:
     parser.add_argument("--depth", type=int, default=6, help="search depth for the minimax agent")
     parser.add_argument("--checkpoint", default=None, help="saved network file for the puct agent")
     args = parser.parse_args()
+    if args.agent == "puct" and args.checkpoint is None:
+        parser.error("--checkpoint is required when --agent is puct")
 
     agent = make_agent(args.agent, args.simulations, args.seed, args.depth, args.checkpoint)
     print(f"Connect Four vs. {agent.name}. Columns are numbered 0-6. Ctrl+C to quit.\n")
