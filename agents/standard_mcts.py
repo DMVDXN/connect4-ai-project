@@ -243,7 +243,7 @@ class StandardMCTSAgent(Agent):
 
         self.num_simulations = num_simulations                                                                    # store num_simulations and select_score on self
         self.select_score = select_score
-
+        self.last_distribution = None
 
     def select_action(self, state: GameState) -> int:
         
@@ -260,4 +260,5 @@ class StandardMCTSAgent(Agent):
 
         # run the search on `state` and return search.best_move(root).
         root = search.run(state)
+        self.last_distribution = search.visit_distribution(root)
         return search.best_move(root)
