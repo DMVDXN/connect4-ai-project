@@ -348,3 +348,91 @@ they validate shape and cell values, but do not reject impossible histories
 (for example, a board with simultaneous winners or an incorrect piece-count
 difference). Such history validation is unnecessary for MCTS-generated states
 and can be added at the environment boundary if data loading requires it.
+
+## Policy/value network
+
+The network code lives in `network/` and needs PyTorch (`torch` in
+`requirements.txt`). Its tests use `pytest.importorskip`, so they are skipped,
+not failed, on a machine without PyTorch.
+
+### Board encoding (`network/encoding.py`)
+
+`encode_state(state)` returns a `(3, 6, 7)` float32 array from the point of
+view of the player to move:
+
+| Plane | Contents |
+| --- | --- |
+| 0 | `1` where the player to move has a piece |
+| 1 | `1` where the opponent has a piece |
+| 2 | all `1` (lets convolutions tell empty cells from the zero padding) |
+
+Because the mover's pieces are always plane 0, one set of weights plays both
+sides. `state_mask(state)` gives the legal-move mask, and
+`mirror_planes`/`mirror_policy` flip a position left-to-right (Connect Four
+is mirror-symmetric, so every example can be doubled for free).
+
+### Network (`network/model.py`, shared interface #3)
+
+`PolicyValueNet` is a small residual CNN (default 64 channels, 4 residual
+blocks, about 300k parameters):
+
+- a 3x3 convolution stem, then `num_blocks` residual blocks;
+- a **policy head** that outputs 7 logits, one per column;
+- a **value head** that outputs one number through `tanh`, so it is in
+  `[-1, 1]`.
+
+`net.predict(state)` returns `(policy, value)`: `policy` is a length-7 array
+with full columns set to exactly 0 (illegal logits are set to `-inf` before
+the softmax), and `value` is the expected outcome for the player to move.
+
+`make_network_evaluator(net)` wraps the network in the same
+`state -> (priors, value)` signature as `make_random_rollout_evaluator` in
+`agents/standard_mcts.py`, so PUCT is just:
+
+```python
+from agents.standard_mcts import MCTS, puct_score
+from network.model import PolicyValueNet, make_network_evaluator
+
+search = MCTS(num_simulations=128,
+              evaluator=make_network_evaluator(net),
+              select_score=puct_score)
+```
+
+Gumbel MCTS can use the same priors for Gumbel sampling and scoring.
+`agents/network_agent.py` adds `NetworkPolicyAgent`, which plays the policy
+with no search, as a quick checkpoint sanity check.
+
+### Training step (`network/training.py`)
+
+A `TrainingExample` stores `planes` (the encoding above), `policy` (the MCTS
+visit distribution over 7 columns) and `value` (the game outcome for the
+player to move in that position). `make_example(state, visit_distribution,
+final_state)` builds one from `MCTS.visit_distribution(root)` and the finished
+game, using `final_state.reward(state.current_player)` so the sign is always
+from the mover's point of view. This is the proposed format for shared
+interface #5. Kennedy's self-play examples (`state`, `player`, `policy`,
+`value`) are also accepted directly by `train_step` and `train_on_examples`;
+`to_training_example` encodes their `state` automatically.
+
+The loss for a batch is
+
+```text
+policy loss = mean( -sum_a pi(a) * log p(a) )    cross-entropy with visit probs
+value loss  = mean( (z - v)^2 )                  MSE with game outcome
+total       = policy loss + value loss           (+ weight decay in Adam)
+```
+
+`train_step(net, optimizer, batch)` runs one gradient step;
+`train_on_examples(...)` runs seeded, shuffled epochs with mirror
+augmentation; `save_checkpoint`/`load_checkpoint` store the weights together
+with the network size and any extra info such as the training seed.
+
+### Validation
+
+`tests/test_network.py` checks the encoding and its perspective swap, masking
+of full columns, value range, the evaluator contract inside Kennedy's MCTS with
+PUCT, outcome signs in `make_example`, policy validation, mirror augmentation,
+that the network can overfit a tiny dataset, seeded reproducibility, and
+checkpoint round trips. As an end-to-end check, the default network trained
+for four epochs (about 25 seconds on a CPU) on 8,682 positions from noisy
+rule-based games won 40 of 40 games against `RandomAgent` with no search.

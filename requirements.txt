@@ -8,3 +8,6 @@
 numpy>=1.26
 matplotlib>=3.8
 pytest>=8
+
+# Policy/value network (Role 1). CPU build is enough for this project.
+torch>=2.4
