@@ -12,12 +12,14 @@ from typing import Callable, Dict, Optional
 from environment import Connect4State
 from agents.base_agent import Agent
 from agents.standard_mcts import StandardMCTSAgent
+from agents.minimax_agent import MinimaxAgent
+from agents.reference_agents import RandomAgent, RuleBasedAgent
 
 
 # ---------------------------------------------------------------------------
 # Choosing the opponent
 # ---------------------------------------------------------------------------
-AGENT_CHOICES = ["uct"]  # add "gumbel", "puct", ... here as they become Agents
+AGENT_CHOICES = ["uct", "minimax", "rule", "random"]
 
 
 def make_agent(kind: str, num_simulations: int, seed: Optional[int]) -> Agent:
@@ -25,6 +27,12 @@ def make_agent(kind: str, num_simulations: int, seed: Optional[int]) -> Agent:
     agent = None
     if kind == "uct":
         agent = StandardMCTSAgent(num_simulations=num_simulations, seed=seed)
+    elif kind == "minimax":
+        agent = MinimaxAgent(depth=depth, seed=seed, name=f"Minimax-d{depth}")
+    elif kind == "rule":
+        return RuleBasedAgent(seed=seed, name="Rule-based")
+    elif kind == "random":
+        return RandomAgent(seed=seed, name="Random")
     else:
         raise ValueError(f"Unknown agent kind: {kind}")
 
