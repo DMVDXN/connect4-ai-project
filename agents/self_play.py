@@ -103,3 +103,23 @@ def generate_self_play_data(
 
     return examples
 
+def make_search_factory(
+    num_simulations: int,
+    select_score: Callable = uct_score,
+    evaluator_factory: Callable[[int], Evaluator] | None = None,
+) -> Callable[[int], MCTS]:
+    # define an inner function make_search        
+    def make_search(seed: int) -> MCTS:   
+        if evaluator_factory is not None:                                                  # pick the evaluator
+            evaluator = evaluator_factory(seed)
+        else:
+            evaluator = make_random_rollout_evaluator(random.Random(seed))
+
+        return MCTS(
+            num_simulations = num_simulations, 
+            evaluator = evaluator, 
+            select_score = select_score, 
+            seed = seed
+        )
+
+    return make_search
