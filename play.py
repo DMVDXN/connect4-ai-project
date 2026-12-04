@@ -22,7 +22,7 @@ from agents.reference_agents import RandomAgent, RuleBasedAgent
 AGENT_CHOICES = ["uct", "minimax", "rule", "random"]
 
 
-def make_agent(kind: str, num_simulations: int, seed: Optional[int]) -> Agent:
+def make_agent(kind: str, num_simulations: int, seed: Optional[int], depth: int = 6) -> Agent:
     # return the agent named by `kind`.
     agent = None
     if kind == "uct":
