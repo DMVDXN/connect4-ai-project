@@ -93,13 +93,11 @@ class MCTS:
         num_simulations: int,
         evaluator: Evaluator,
         select_score: Callable[[Node, Node], float] = uct_score,
-        root_selector: Optional[Callable[[Node], int]] = None,  # hook for Role 3 (Gumbel)
         seed: int = 0,
     ):
         self.num_simulations = num_simulations
         self.evaluator = evaluator
         self.select_score = select_score
-        self.root_selector = root_selector
         self.rng = random.Random(seed)
 
     def run(self, root_state: GameState) -> Node:
@@ -155,16 +153,12 @@ class MCTS:
 
         # 1. SELECT: walk down from root while node is expanded and state not terminal.
         while not state.is_terminal() and node.is_expanded():
-              if node is root and self.root_selector is not None:                              # At the root, use self.root_selector(root) if it is set; otherwise
-                  move = self.root_selector(root)
-              else:
-                move = max(
+              move = max(
                     node.children,
                     key=lambda move: self.select_score(node, node.children[move]),             # pick the child maximizing self.select_score(node, child).
                 )
 
               state = state.apply_action(move)                                                 # Apply chosen move to `state`
-
               node = node.children[move]
               path.append(node)                                                                # keep a path of nodes.
 
