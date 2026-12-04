@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Four · Search Agents Demo</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --text: #191919;
+    --muted: #666666;
+    --line: #e3e5e8;
+    --accent: #2563eb;
+    --board: #1f5fbf;
+    --board-edge: #174a96;
+    --hole: #f4f5f7;
+    --red: #e5484d;
+    --red-edge: #b8343a;
+    --yellow: #f5c400;
+    --yellow-edge: #c79e00;
+    --cell: min(72px, calc((100vw - 48px) / 7.6));
+    --gap: calc(var(--cell) * 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #131416;
+      --panel: #1c1d20;
+      --text: #efefef;
+      --muted: #9c9c9c;
+      --line: #2e3034;
+      --accent: #5b8cff;
+      --board: #1d4f9e;
+      --board-edge: #163d7a;
+      --hole: #131416;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    padding: 20px 28px 0;
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px 28px 40px;
+    display: grid;
+    grid-template-columns: auto minmax(300px, 380px);
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  /* ---------- board ---------- */
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .status {
+    min-height: 44px;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 18px; font-weight: 600;
+  }
+  .status .chip {
+    width: 22px; height: 22px; border-radius: 50%;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,.18);
+  }
+  .spinner {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 3px solid var(--line); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .board-wrap { position: relative; padding-top: calc(var(--cell) + 6px); }
+  .ghost-row {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: grid; grid-template-columns: repeat(7, var(--cell));
+    gap: var(--gap); padding: 0 var(--gap);
+  }
+  .ghost {
+    width: var(--cell); height: var(--cell); border-radius: 50%;
+    opacity: 0; transition: opacity .12s;
+  }
+  .ghost.show { opacity: .55; }
+  .board {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(7, var(--cell));
+    grid-template-rows: repeat(6, var(--cell));
+    gap: var(--gap);
+    padding: var(--gap);
+    background: var(--board);
+    border-radius: 18px;
+    box-shadow: inset 0 -6px 0 var(--board-edge), 0 10px 30px rgba(0,0,0,.18);
+  }
+  .cell {
+    position: relative;
+    width: var(--cell); height: var(--cell);
+    border-radius: 50%;
+    background: var(--hole);
+    box-shadow: inset 0 4px 8px rgba(0,0,0,.28);
+  }
+  .board.clickable .cell { cursor: pointer; }
+  .piece {
+    position: absolute; inset: 0;
+    border-radius: 50%;
+    z-index: 2;
+  }
+  .piece.p1 { background: var(--red); box-shadow: inset 0 -5px 0 var(--red-edge), inset 0 3px 0 rgba(255,255,255,.25); }
+  .piece.p2 { background: var(--yellow); box-shadow: inset 0 -5px 0 var(--yellow-edge), inset 0 3px 0 rgba(255,255,255,.35); }
+  .piece.drop { animation: drop var(--drop-ms, 400ms) cubic-bezier(.4,0,1,1); }
+  @keyframes drop {
+    from { transform: translateY(calc(-1 * var(--drop-rows) * (var(--cell) + var(--gap)) - var(--cell) - 6px)); }
+    80% { transform: translateY(0); }
+    90% { transform: translateY(-6%); }
+    to { transform: translateY(0); }
+  }
+  .piece.last::after {
+    content: ""; position: absolute; inset: 36%;
+    border-radius: 50%; background: rgba(255,255,255,.55);
+  }
+  .piece.win { animation: pulse 1s ease-in-out infinite; z-index: 3; }
+  .piece.win::before {
+    content: ""; position: absolute; inset: -5px; border-radius: 50%;
+    border: 4px solid #ffffff; box-shadow: 0 0 12px rgba(255,255,255,.8);
+  }
+  @keyframes pulse { 50% { transform: scale(1.06); } }
+  .board.dim .piece:not(.win) { opacity: .45; transition: opacity .4s; }
+
+  .col-labels {
+    display: grid; grid-template-columns: repeat(7, var(--cell));
+    gap: var(--gap); padding: 0 var(--gap);
+    color: var(--muted); font-size: 13px; text-align: center;
+  }
+  .scoreboard { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .score {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px 14px; font-size: 14px; color: var(--muted);
+  }
+  .score b { color: var(--text); font-size: 16px; margin-left: 4px; }
+
+  /* ---------- panel ---------- */
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--bg); border-radius: 10px; padding: 3px; }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 8px 10px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .agents { display: grid; gap: 8px; }
+  .agent-opt {
+    display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start;
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer;
+  }
+  .agent-opt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .agent-opt input { margin: 3px 0 0; accent-color: var(--accent); }
+  .agent-opt b { display: block; }
+  .agent-opt span { color: var(--muted); font-size: 13px; }
+  .settings { display: grid; gap: 12px; }
+  .setting label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
+  .setting label output { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .setting input[type=range] { width: 100%; accent-color: var(--accent); }
+  .setting small { color: var(--muted); font-size: 12px; }
+  .row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    padding: 10px 14px; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .watch-side { display: grid; gap: 6px; }
+  .watch-side .title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .watch-side .dot { width: 14px; height: 14px; border-radius: 50%; }
+  select {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); font: inherit;
+  }
+  .log {
+    max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none;
+    font-size: 13px; font-variant-numeric: tabular-nums;
+  }
+  .log li { display: grid; grid-template-columns: 30px 14px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .log li:last-child { border-bottom: 0; }
+  .log .n { color: var(--muted); }
+  .log .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .log .t { color: var(--muted); }
+  .empty { color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; }
+  .error { color: var(--red); font-size: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Connect Four · Search Agents</h1>
+  <p>Play against the project's agents, or watch two of them play each other.</p>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="status" id="status"></div>
+    <div class="board-wrap">
+      <div class="ghost-row" id="ghosts"></div>
+      <div class="board" id="board" role="grid" aria-label="Connect Four board"></div>
+    </div>
+    <div class="col-labels" id="labels"></div>
+    <div class="scoreboard" id="scoreboard"></div>
+    <div class="hint" id="hint">Click a column or press 1–7 to drop a piece.</div>
+    <div class="error" id="error" hidden></div>
+  </section>
+
+  <aside class="panel">
+    <div class="seg" role="tablist">
+      <button id="mode-play" class="on">Play</button>
+      <button id="mode-watch">Watch</button>
+    </div>
+
+    <!-- play mode -->
+    <div id="play-panel" class="settings">
+      <div>
+        <h2>Opponent</h2>
+        <div class="agents" id="opponents"></div>
+      </div>
+      <div class="settings" id="play-settings"></div>
+      <div>
+        <h2>You play</h2>
+        <div class="seg">
+          <button id="first-human" class="on">First (red)</button>
+          <button id="first-agent">Second (yellow)</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn primary" id="new-game">New game</button>
+        <button class="btn" id="undo">Undo</button>
+      </div>
+    </div>
+
+    <!-- watch mode -->
+    <div id="watch-panel" class="settings" hidden>
+      <div class="watch-side">
+        <div class="title"><span class="dot" style="background:var(--red)"></span>Red</div>
+        <select id="watch-red"></select>
+        <div class="settings" id="watch-red-settings"></div>
+      </div>
+      <div class="watch-side">
+        <div class="title"><span class="dot" style="background:var(--yellow)"></span>Yellow</div>
+        <select id="watch-yellow"></select>
+        <div class="settings" id="watch-yellow-settings"></div>
+      </div>
+      <div class="setting">
+        <label>Pause between moves <output id="speed-out"></output></label>
+        <input type="range" id="speed" min="0" max="2000" step="100" value="700">
+      </div>
+      <div class="row">
+        <button class="btn primary" id="watch-start">Start</button>
+        <button class="btn" id="watch-reset">Reset</button>
+      </div>
+    </div>
+
+    <div>
+      <h2>Moves</h2>
+      <ol class="log" id="log"></ol>
+      <div class="empty" id="log-empty">No moves yet.</div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const ROWS = 6, COLS = 7;
+const BUDGETS = [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+const $ = (id) => document.getElementById(id);
+
+let AGENTS = {};
+const ui = {
+  mode: "play",
+  humanFirst: true,
+  opponent: "minimax",
+  settings: {            // per-slot agent settings: play opponent, watch red, watch yellow
+    play:   { budget: 128, depth: 6 },
+    red:    { budget: 128, depth: 6 },
+    yellow: { budget: 128, depth: 6 },
+  },
+  watch: { red: "minimax", yellow: "mcts", running: false },
+  speed: 700,
+};
+let game = null;         // last server response
+let log = [];
+let busy = false;
+let gameId = 0;          // bumps on every new game so stale replies are ignored
+const score = { you: 0, agent: 0, draw: 0 };
+
+// ---------- server ----------
+async function step(moves, agent = null) {
+  const res = await fetch("/api/step", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ moves, agent }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+// ---------- settings widgets ----------
+function settingsHtml(slot, kind) {
+  const s = ui.settings[slot];
+  if (kind === "mcts") {
+    const idx = BUDGETS.indexOf(s.budget);
+    return `<div class="setting">
+      <label>Simulations per move <output id="${slot}-budget-out">${s.budget}</output></label>
+      <input type="range" min="0" max="${BUDGETS.length - 1}" value="${idx}" data-slot="${slot}" data-kind="budget">
+      <small>More simulations = stronger and slower.</small></div>`;
+  }
+  if (kind === "minimax") {
+    return `<div class="setting">
+      <label>Search depth <output id="${slot}-depth-out">${s.depth}</output></label>
+      <input type="range" min="1" max="8" value="${s.depth}" data-slot="${slot}" data-kind="depth">
+      <small>Moves looked ahead. 6 is the project setting; 8 is slow.</small></div>`;
+  }
+  return "";
+}
+
+function bindSettings(container) {
+  container.querySelectorAll("input[type=range]").forEach((input) => {
+    input.addEventListener("input", () => {
+      const { slot, kind } = input.dataset;
+      const value = kind === "budget" ? BUDGETS[+input.value] : +input.value;
+      ui.settings[slot][kind] = value;
+      $(`${slot}-${kind}-out`).textContent = value;
+    });
+  });
+}
+
+function renderPlaySettings() {
+  $("play-settings").innerHTML = settingsHtml("play", ui.opponent);
+  bindSettings($("play-settings"));
+}
+
+function renderWatchSettings() {
+  for (const side of ["red", "yellow"]) {
+    const box = $(`watch-${side}-settings`);
+    box.innerHTML = settingsHtml(side, ui.watch[side]);
+    bindSettings(box);
+  }
+}
+
+function agentSpec(slot, kind) {
+  return { kind, budget: ui.settings[slot].budget, depth: ui.settings[slot].depth };
+}
+
+function agentLabel(slot, kind) {
+  const base = AGENTS[kind].label;
+  if (kind === "mcts") return `${base} (${ui.settings[slot].budget})`;
+  if (kind === "minimax") return `${base} (depth ${ui.settings[slot].depth})`;
+  return base;
+}
+
+// ---------- players ----------
+function humanPlayer() { return ui.humanFirst ? 1 : -1; }
+
+function nameOf(player) {
+  if (ui.mode === "play") {
+    return player === humanPlayer() ? "You" : agentLabel("play", ui.opponent);
+  }
+  const side = player === 1 ? "red" : "yellow";
+  return agentLabel(side, ui.watch[side]);
+}
+
+function isHumanTurn() {
+  return ui.mode === "play" && game && !game.terminal && game.current_player === humanPlayer();
+}
+
+// ---------- drawing ----------
+function color(player) { return player === 1 ? "var(--red)" : "var(--yellow)"; }
+
+function buildBoard() {
+  const board = $("board");
+  board.innerHTML = "";
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.dataset.col = c;
+      cell.id = `cell-${r}-${c}`;
+      board.appendChild(cell);
+    }
+  }
+  $("ghosts").innerHTML = Array.from({ length: COLS }, (_, c) =>
+    `<div class="ghost" id="ghost-${c}"></div>`).join("");
+  $("labels").innerHTML = Array.from({ length: COLS }, (_, c) => `<div>${c + 1}</div>`).join("");
+
+  board.addEventListener("click", (e) => {
+    const cell = e.target.closest(".cell");
+    if (cell) humanMove(+cell.dataset.col);
+  });
+  board.addEventListener("mousemove", (e) => {
+    const cell = e.target.closest(".cell");
+    showGhost(cell ? +cell.dataset.col : null);
+  });
+  board.addEventListener("mouseleave", () => showGhost(null));
+}
+
+function showGhost(col) {
+  for (let c = 0; c < COLS; c++) {
+    const g = $(`ghost-${c}`);
+    const on = col === c && isHumanTurn() && !busy && game.legal.includes(c);
+    g.classList.toggle("show", on);
+    g.style.background = color(humanPlayer());
+  }
+}
+
+function render(dropMove = null) {
+  const winSet = new Set((game.winning_cells || []).map(([r, c]) => `${r}-${c}`));
+  const last = game.moves.length ? game.moves[game.moves.length - 1] : null;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = $(`cell-${r}-${c}`);
+      const v = game.board[r][c];
+      cell.innerHTML = "";
+      if (!v) continue;
+      const piece = document.createElement("div");
+      piece.className = `piece ${v === 1 ? "p1" : "p2"}`;
+      const topmost = r === game.board.findIndex((row) => row[c] !== 0);
+      if (c === last && topmost) {
+        piece.classList.add("last");
+        if (dropMove === c) {
+          piece.classList.add("drop");
+          piece.style.setProperty("--drop-rows", r);
+          piece.style.setProperty("--drop-ms", `${260 + r * 45}ms`);
+        }
+      }
+      if (winSet.has(`${r}-${c}`)) piece.classList.add("win");
+      cell.appendChild(piece);
+    }
+  }
+  $("board").classList.toggle("dim", game.terminal && winSet.size > 0);
+  $("board").classList.toggle("clickable", isHumanTurn() && !busy);
+  renderStatus();
+  renderLog();
+  renderScore();
+  $("undo").disabled = busy || ui.mode !== "play" || game.moves.length === 0;
+}
+
+function renderStatus(thinking = false) {
+  const el = $("status");
+  if (!game) { el.innerHTML = ""; return; }
+  if (game.terminal) {
+    if (game.winner) {
+      const who = nameOf(game.winner);
+      const text = who === "You" ? "You win!" : `${who} wins`;
+      el.innerHTML = `<span class="chip" style="background:${color(game.winner)}"></span>${text}`;
+    } else {
+      el.innerHTML = "Draw: the board is full";
+    }
+    return;
+  }
+  const p = game.current_player;
+  if (thinking) {
+    el.innerHTML = `<span class="spinner"></span>${nameOf(p)} is thinking…`;
+  } else if (ui.mode === "play" && p === humanPlayer()) {
+    el.innerHTML = `<span class="chip" style="background:${color(p)}"></span>Your turn`;
+  } else if (ui.mode === "watch") {
+    el.innerHTML = ui.watch.running
+      ? `<span class="chip" style="background:${color(p)}"></span>${nameOf(p)} to move`
+      : "Press Start to watch";
+  } else {
+    el.innerHTML = `<span class="chip" style="background:${color(p)}"></span>${nameOf(p)} to move`;
+  }
+}
+
+function renderLog() {
+  const ol = $("log");
+  ol.innerHTML = log.map((m, i) => `<li>
+      <span class="n">${i + 1}.</span>
+      <span class="dot" style="background:${color(m.player)}"></span>
+      <span>${m.name} → column ${m.col + 1}</span>
+      <span class="t">${m.seconds != null ? m.seconds.toFixed(2) + "s" : ""}</span>
+    </li>`).join("");
+  $("log-empty").hidden = log.length > 0;
+  ol.scrollTop = ol.scrollHeight;
+}
+
+function renderScore() {
+  const box = $("scoreboard");
+  if (ui.mode !== "play") { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="score">You<b>${score.you}</b></div>
+    <div class="score">${AGENTS[ui.opponent].label}<b>${score.agent}</b></div>
+    <div class="score">Draws<b>${score.draw}</b></div>`;
+}
+
+function showError(err) {
+  const el = $("error");
+  el.textContent = err ? `Error: ${err.message || err}. Is the server still running?` : "";
+  el.hidden = !err;
+}
+
+// ---------- game flow ----------
+function recordResult() {
+  if (ui.mode !== "play" || !game.terminal) return;
+  if (!game.winner) score.draw++;
+  else if (game.winner === humanPlayer()) score.you++;
+  else score.agent++;
+}
+
+async function newGame() {
+  gameId++;
+  ui.watch.running = false;
+  $("watch-start").textContent = "Start";
+  busy = false;
+  log = [];
+  showError(null);
+  try {
+    game = await step([]);
+  } catch (err) { showError(err); return; }
+  render();
+  if (ui.mode === "play" && !ui.humanFirst) agentMove();
+}
+
+async function humanMove(col) {
+  if (!isHumanTurn() || busy || !game.legal.includes(col)) return;
+  const id = gameId;
+  busy = true;
+  showGhost(null);
+  try {
+    const player = game.current_player;
+    game = await step([...game.moves, col]);
+    if (id !== gameId) return;
+    log.push({ player, name: "You", col, seconds: null });
+    busy = false;
+    render(col);
+    if (game.terminal) { recordResult(); renderScore(); return; }
+    await new Promise((r) => setTimeout(r, 350));
+    if (id === gameId) agentMove();
+  } catch (err) { busy = false; showError(err); }
+}
+
+async function agentMove() {
+  if (!game || game.terminal) return;
+  const id = gameId;
+  busy = true;
+  const player = game.current_player;
+  let spec;
+  if (ui.mode === "play") spec = agentSpec("play", ui.opponent);
+  else {
+    const side = player === 1 ? "red" : "yellow";
+    spec = agentSpec(side, ui.watch[side]);
+  }
+  const name = nameOf(player);
+  renderStatus(true);
+  $("board").classList.remove("clickable");
+  try {
+    const next = await step(game.moves, spec);
+    if (id !== gameId) return;
+    game = next;
+    log.push({ player, name, col: next.agent_move, seconds: next.seconds });
+    busy = false;
+    render(next.agent_move);
+    if (game.terminal) {
+      recordResult(); renderScore();
+      if (ui.mode === "watch") { ui.watch.running = false; $("watch-start").textContent = "Start"; }
+    }
+  } catch (err) {
+    busy = false;
+    showError(err);
+    if (ui.mode === "watch") { ui.watch.running = false; $("watch-start").textContent = "Start"; }
+  }
+}
+
+async function undo() {
+  if (busy || ui.mode !== "play" || !game.moves.length) return;
+  // Go back to the last position where it was your turn.
+  let moves = [...game.moves];
+  let entries = [...log];
+  do {
+    moves.pop(); entries.pop();
+  } while (moves.length && (moves.length % 2 === 0 ? 1 : -1) !== humanPlayer());
+  if ((moves.length % 2 === 0 ? 1 : -1) !== humanPlayer()) return newGame();
+  gameId++;
+  try { game = await step(moves); } catch (err) { showError(err); return; }
+  log = entries;
+  render();
+}
+
+let watchToken = 0;
+async function watchLoop() {
+  const id = gameId, token = ++watchToken;   // a newer loop retires this one
+  const live = () => ui.watch.running && id === gameId && token === watchToken;
+  while (live() && !game.terminal) {
+    if (busy) { await new Promise((r) => setTimeout(r, 50)); continue; }
+    await agentMove();
+    if (!live() || game.terminal) break;
+    await new Promise((r) => setTimeout(r, ui.speed));
+  }
+}
+
+// ---------- controls ----------
+function setMode(mode) {
+  ui.mode = mode;
+  $("mode-play").classList.toggle("on", mode === "play");
+  $("mode-watch").classList.toggle("on", mode === "watch");
+  $("play-panel").hidden = mode !== "play";
+  $("watch-panel").hidden = mode !== "watch";
+  $("hint").hidden = mode !== "play";
+  newGame();
+}
+
+function setFirst(humanFirst) {
+  ui.humanFirst = humanFirst;
+  $("first-human").classList.toggle("on", humanFirst);
+  $("first-agent").classList.toggle("on", !humanFirst);
+  newGame();
+}
+
+async function init() {
+  buildBoard();
+  try {
+    AGENTS = (await (await fetch("/api/agents")).json()).agents;
+  } catch (err) { showError(err); return; }
+
+  $("opponents").innerHTML = Object.entries(AGENTS).map(([k, a]) => `
+    <label class="agent-opt">
+      <input type="radio" name="opponent" value="${k}" ${k === ui.opponent ? "checked" : ""}>
+      <div><b>${a.label}</b><span>${a.blurb}</span></div>
+    </label>`).join("");
+  $("opponents").addEventListener("change", (e) => {
+    ui.opponent = e.target.value;
+    score.you = score.agent = score.draw = 0;
+    renderPlaySettings();
+    newGame();
+  });
+
+  for (const side of ["red", "yellow"]) {
+    const sel = $(`watch-${side}`);
+    sel.innerHTML = Object.entries(AGENTS).map(([k, a]) =>
+      `<option value="${k}" ${k === ui.watch[side] ? "selected" : ""}>${a.label}</option>`).join("");
+    sel.addEventListener("change", () => { ui.watch[side] = sel.value; renderWatchSettings(); newGame(); });
+  }
+
+  $("speed").addEventListener("input", () => {
+    ui.speed = +$("speed").value;
+    $("speed-out").textContent = `${(ui.speed / 1000).toFixed(1)}s`;
+  });
+  $("speed-out").textContent = `${(ui.speed / 1000).toFixed(1)}s`;
+
+  $("mode-play").onclick = () => setMode("play");
+  $("mode-watch").onclick = () => setMode("watch");
+  $("first-human").onclick = () => setFirst(true);
+  $("first-agent").onclick = () => setFirst(false);
+  $("new-game").onclick = newGame;
+  $("undo").onclick = undo;
+  $("watch-start").onclick = async () => {
+    if (ui.watch.running) {
+      ui.watch.running = false;
+      $("watch-start").textContent = "Resume";
+      renderStatus();
+      return;
+    }
+    if (game.terminal) await newGame();
+    ui.watch.running = true;
+    $("watch-start").textContent = "Pause";
+    renderStatus();
+    watchLoop();
+  };
+  $("watch-reset").onclick = newGame;
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key >= "1" && e.key <= "7" && !e.target.closest("input, select")) humanMove(+e.key - 1);
+  });
+
+  renderPlaySettings();
+  renderWatchSettings();
+  newGame();
+}
+
+init();
+</script>
+</body>
+</html>
