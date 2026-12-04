@@ -14,8 +14,9 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List
 
 from environment import COLS, Connect4State
-from agents.standard_mcts import MCTS, random_argmax
-
+from agents.standard_mcts import (
+    MCTS, Evaluator, make_random_rollout_evaluator, random_argmax, uct_score,
+)
 
 @dataclass
 class TrainingExample:
