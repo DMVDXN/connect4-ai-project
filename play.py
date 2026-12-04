@@ -11,22 +11,35 @@ from typing import Callable, Dict, Optional
 
 from environment import Connect4State
 from agents.base_agent import Agent
-from agents.standard_mcts import StandardMCTSAgent
+from agents.standard_mcts import StandardMCTSAgent, puct_score
 from agents.minimax_agent import MinimaxAgent
 from agents.reference_agents import RandomAgent, RuleBasedAgent
-
 
 # ---------------------------------------------------------------------------
 # Choosing the opponent
 # ---------------------------------------------------------------------------
-AGENT_CHOICES = ["uct", "minimax", "rule", "random"]
+AGENT_CHOICES = ["uct", "puct", "minimax", "rule", "random"]
 
 
-def make_agent(kind: str, num_simulations: int, seed: Optional[int], depth: int = 6) -> Agent:
+def make_agent(kind: str, num_simulations: int, seed: Optional[int], depth: int = 6, checkpoint: Optional[str] = None) -> Agent:
     # return the agent named by `kind`.
     agent = None
     if kind == "uct":
         agent = StandardMCTSAgent(num_simulations=num_simulations, seed=seed)
+    elif kind == "puct":
+        if checkpoint is None:
+            raise ValueError("--checkpoint is required for the puct agent")
+
+        from network.model import make_network_evaluator 
+        from network.training import load_checkpoint
+
+        net, _ = load_checkpoint(checkpoint)
+        return StandardMCTSAgent(
+            num_simulations=num_simulations,
+            seed=seed,
+            select_score=puct_score,
+            evaluator_factory=lambda move_seed: make_network_evaluator(net)
+        )
     elif kind == "minimax":
         agent = MinimaxAgent(depth=depth, seed=seed, name=f"Minimax-d{depth}")
     elif kind == "rule":
@@ -139,9 +152,12 @@ def main() -> None:
     parser.add_argument("--show-thinking", action="store_true", help="print the agent's visit distribution")
     parser.add_argument("--seed", type=int, default=None, help="seed for a reproducible agent")
     parser.add_argument("--depth", type=int, default=6, help="search depth for the minimax agent")
+    parser.add_argument("--checkpoint", default=None, help="saved network file for the puct agent")
     args = parser.parse_args()
+    if args.agent == "puct" and args.checkpoint is None:
+        parser.error("--checkpoint is required when --agent is puct")
 
-    agent = make_agent(args.agent, args.simulations, args.seed, args.depth)
+    agent = make_agent(args.agent, args.simulations, args.seed, args.depth, args.checkpoint)
     print(f"Connect Four vs. {agent.name}. Columns are numbered 0-6. Ctrl+C to quit.\n")
     try:
         while True:
