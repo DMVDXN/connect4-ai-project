@@ -226,6 +226,25 @@ def test_accepts_self_play_style_examples():
         to_training_example(object())
 
 
+def test_trains_on_real_self_play_output():
+    # End-to-end check of the shared training-data format (interface #5):
+    # Kennedy's generate_self_play_data output goes straight into training.
+    from agents.self_play import generate_self_play_data
+
+    def make_search(seed):
+        return MCTS(8, make_network_evaluator(small_net()), select_score=puct_score, seed=seed)
+
+    data = generate_self_play_data(make_search, num_games=2, seed=0)
+    examples = [to_training_example(ex) for ex in data]
+    for sp, ex in zip(data, examples):
+        np.testing.assert_array_equal(ex.planes, encode_state(sp.state))
+        assert ex.value == sp.value
+
+    net = small_net()
+    history = train_on_examples(net, make_optimizer(net), data, epochs=2, batch_size=16, seed=0)
+    assert all(np.isfinite(h["loss"]) for h in history)
+
+
 def test_augment_doubles_data():
     planes = encode_state(state_from_moves([0]))
     ex = TrainingExample(planes, np.eye(7, dtype=np.float32)[1], 1.0)

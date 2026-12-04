@@ -436,3 +436,21 @@ that the network can overfit a tiny dataset, seeded reproducibility, and
 checkpoint round trips. As an end-to-end check, the default network trained
 for four epochs (about 25 seconds on a CPU) on 8,682 positions from noisy
 rule-based games won 40 of 40 games against `RandomAgent` with no search.
+
+## Performance note: fast `apply_action`
+
+MCTS creates thousands of states per move, so `Connect4State.apply_action`
+skips work that cannot change the answer:
+
+- It does not re-validate the child board: the parent is already valid and
+  only one legal piece was added.
+- It checks for a win only through the piece just dropped
+  (`_wins_through`), instead of scanning all 42 cells.
+- `legal_actions()` and `reward()` reuse what the state already knows.
+
+Boards coming from outside still go through the fully validated
+`Connect4State(...)` constructor. `tests/test_environment.py` replays 300
+random games and checks after every move that the fast path matches the
+validated functions exactly. On the same machine, 256-simulation MCTS went
+from about 0.42 s to 0.017 s per move (about 25x), and the full test suite
+from about 83 s to about 9 s.
