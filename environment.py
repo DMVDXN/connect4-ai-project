@@ -111,7 +111,7 @@ def has_won(board: np.ndarray, player: int) -> bool:
     _validate_player(player)
 
     # Checking only starts of four-cell windows avoids allocating many slices.
-    for row in range(ROWS):
+    for row in reversed(range(ROWS)):
         for col in range(COLS):
             if board[row, col] != player:
                 continue
