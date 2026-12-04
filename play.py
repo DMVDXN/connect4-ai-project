@@ -138,9 +138,10 @@ def main() -> None:
     parser.add_argument("--simulations", type=int, default=256, help="agent search budget per move")
     parser.add_argument("--show-thinking", action="store_true", help="print the agent's visit distribution")
     parser.add_argument("--seed", type=int, default=None, help="seed for a reproducible agent")
+    parser.add_argument("--depth", type=int, default=6, help="search depth for the minimax agent")
     args = parser.parse_args()
 
-    agent = make_agent(args.agent, args.simulations, args.seed)
+    agent = make_agent(args.agent, args.simulations, args.seed, args.depth)
     print(f"Connect Four vs. {agent.name}. Columns are numbered 0-6. Ctrl+C to quit.\n")
     try:
         while True:
