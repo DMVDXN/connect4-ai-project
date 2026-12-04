@@ -238,21 +238,31 @@ class StandardMCTSAgent(Agent):
         seed: int | None = None,
         name: str | None = None,
         select_score: Callable[[Node, Node], float] = uct_score,
+        evaluator_factory: Optional[Callable[[int], Evaluator]] = None,
     ):
-        super().__init__(seed=seed, name=name or f"UCT-{num_simulations}")                                        # call the base class so self.rng and self.name get set up:
+        if select_score is puct_score:
+            super().__init__(seed=seed, name=name or f"PUCT-{num_simulations}")
+        else:
+            super().__init__(seed=seed, name=name or f"UCT-{num_simulations}")                                        # call the base class so self.rng and self.name get set up:
 
         self.num_simulations = num_simulations                                                                    # store num_simulations and select_score on self
         self.select_score = select_score
         self.last_distribution = None
+        self.evaluator_factory = evaluator_factory
 
     def select_action(self, state: GameState) -> int:
         
         move_seed = int(self.rng.integers(10**9))                                                                 # Generate a reproducible seed for this move.    
+
+        if self.evaluator_factory is not None:
+            evaluator = self.evaluator_factory(move_seed)
+        else:
+            evaluator = make_random_rollout_evaluator(random.Random(move_seed))
         
         #build a fresh MCTS
         search = MCTS(
           num_simulations = self.num_simulations,
-          evaluator = make_random_rollout_evaluator(random.Random(move_seed)),
+          evaluator = evaluator,
           select_score = self.select_score,
           seed = move_seed,
         )
