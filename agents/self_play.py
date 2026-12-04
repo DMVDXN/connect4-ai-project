@@ -9,6 +9,7 @@ TrainingExample fields:
   player  the player to move in that position (1 or -1)
   policy  7 floats, one per column, summing to 1 (0.0 for full columns)
   value   final result from `player`'s perspective: +1 win, -1 loss, 0 draw
+  
 """
 
 from __future__ import annotations
