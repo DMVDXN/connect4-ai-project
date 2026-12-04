@@ -128,6 +128,36 @@ def has_won(board: np.ndarray, player: int) -> bool:
     return False
 
 
+# The four line directions: horizontal, vertical, and the two diagonals.
+_DIRECTIONS = ((0, 1), (1, 0), (1, 1), (1, -1))
+
+
+def _wins_through(board: np.ndarray, row: int, col: int) -> bool:
+    """Return whether the piece at (row, col) is part of four in a row.
+
+    Speed-up for ``Connect4State.apply_action``: a move can only create a win
+    that runs through the piece just dropped, so there is no need to scan all
+    42 cells. For each direction we count matching pieces on both sides of
+    the new piece; four or more (including itself) means a win.
+
+    No validation here: the caller passes a board it already knows is valid.
+    """
+
+    player = board[row, col]
+    for row_step, col_step in _DIRECTIONS:
+        count = 1  # the new piece itself
+        # Walk forward, then backward, along this direction.
+        for sign in (1, -1):
+            r, c = row + sign * row_step, col + sign * col_step
+            while 0 <= r < ROWS and 0 <= c < COLS and board[r, c] == player:
+                count += 1
+                r += sign * row_step
+                c += sign * col_step
+        if count >= 4:
+            return True
+    return False
+
+
 def winner(board: np.ndarray) -> int:
     """Return the winning player, or ``0`` when there is no winner."""
 
@@ -268,6 +298,27 @@ class Connect4State:
         self.moves_played = int(moves_played)
         self._winner = winner(self.board)
 
+    @classmethod
+    def _trusted(
+        cls, board: np.ndarray, current_player: int, moves_played: int, winner_: int
+    ) -> "Connect4State":
+        """Build a state without re-validating it (internal fast path).
+
+        ``__init__`` checks the board and scans it for a winner, which is the
+        right thing for boards coming from outside. Inside ``apply_action``
+        we already know the child board is valid (it is the valid parent
+        board plus one legal piece) and we already know the winner, so we
+        skip that work. This is what makes MCTS fast: it creates thousands of
+        states per move.
+        """
+
+        state = cls.__new__(cls)  # create the object without calling __init__
+        state.board = board
+        state._player = current_player
+        state.moves_played = moves_played
+        state._winner = winner_
+        return state
+
     @property
     def current_player(self) -> int:
         """Return the player to move using the shared ``1``/``-1`` encoding."""
@@ -279,19 +330,41 @@ class Connect4State:
 
         if self.is_terminal():
             return []
-        return legal_moves(self.board)
+        # Same as legal_moves(self.board), minus the board validation: a
+        # state's board is always valid, so checking it again only costs time.
+        return np.flatnonzero(self.board[0] == EMPTY).tolist()
 
     def apply_action(self, action: int) -> "Connect4State":
         """Return a child state after the current player drops in *action*."""
 
-        if action not in self.legal_actions():
+        # Same rule as before: only a legal column in an unfinished game.
+        if (
+            not isinstance(action, (int, np.integer))
+            or not 0 <= action < COLS
+            or self.is_terminal()
+            or self.board[0, action] != EMPTY
+        ):
             raise ValueError(f"illegal action {action}\n{self}")
+        action = int(action)
 
-        child_board = apply_move(self.board, action, self._player)
-        return Connect4State(
+        # Find the landing row: the lowest empty cell in the column. Row 0 is
+        # the top, so we search from the bottom (row 5) upwards.
+        row = ROWS - 1
+        while self.board[row, action] != EMPTY:
+            row -= 1
+
+        # Copy the board (the parent must not change) and drop the piece.
+        child_board = self.board.copy()
+        child_board[row, action] = self._player
+
+        # Only the new piece can create a win, so check around it alone.
+        child_winner = self._player if _wins_through(child_board, row, action) else EMPTY
+
+        return Connect4State._trusted(
             child_board,
-            current_player=switch_player(self._player),
+            current_player=-self._player,
             moves_played=self.moves_played + 1,
+            winner_=child_winner,
         )
 
     def is_terminal(self) -> bool:
@@ -302,7 +375,12 @@ class Connect4State:
     def reward(self, player: int) -> float:
         """Return ``+1``, ``-1``, or ``0`` for *player* at this state."""
 
-        return float(reward(self.board, player))
+        # Use the winner stored when the state was made instead of scanning the
+        # board again.
+        _validate_player(player)
+        if self._winner == EMPTY:
+            return 0.0
+        return 1.0 if self._winner == player else -1.0
 
     def winner(self) -> int:
         """Return the winning player, or ``0`` when there is no winner."""
