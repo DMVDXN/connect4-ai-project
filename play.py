@@ -30,7 +30,7 @@ def make_agent(kind: str, num_simulations: int, seed: Optional[int], depth: int 
         if checkpoint is None:
             raise ValueError("--checkpoint is required for the puct agent")
 
-        import from network.model import make_network_evaluator 
+        from network.model import make_network_evaluator 
         from network.training import load_checkpoint
 
         net, _ = load_checkpoint(checkpoint)
