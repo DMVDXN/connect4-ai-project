@@ -22,6 +22,7 @@ Set up once with `./setup.sh` (macOS/Linux) or `.\setup.ps1` (Windows), then act
 | What | Command |
 |---|---|
 | Tests | `python -m pytest` |
+| Self-play training (one seed) | `python -m training.loop --seed 0` (checkpoints in `checkpoints/seed0/`; `--resume` to continue) |
 | Round-robin tournament | `python -m evaluation.evaluate --out results/round_robin.csv` (add `--checkpoint <file>` to include the network-guided agents) |
 | Gumbel vs. standard MCTS budget sweep | `python -m evaluation.head_to_head --out results/gumbel_vs_uct.csv` (with `--checkpoint <file>`: Gumbel+net vs. PUCT+net) |
 | Charts from results | `python -m evaluation.plot_results --round-robin results/round_robin.csv --anchor Random --out results/figures` |
