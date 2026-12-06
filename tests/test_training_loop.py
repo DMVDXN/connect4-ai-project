@@ -54,3 +54,16 @@ def test_same_seed_gives_same_network(tmp_path):
     net_b, _ = load_checkpoint(b / "latest.pt")
     assert all(torch.equal(x, y) for x, y in
                zip(net_a.state_dict().values(), net_b.state_dict().values()))
+
+
+def test_checkpoint_eval_cli(tmp_path):
+    from evaluation.checkpoint_eval import main
+
+    run(seed=0, iterations=1, out_dir=tmp_path / "seed0", **TINY)
+    out = tmp_path / "tvi.csv"
+    main(["--checkpoints", str(tmp_path), "--seeds", "0", "--final", "iter_001.pt",
+          "--budget", "4", "--openings", "1", "--out", str(out)])
+    rows = list(csv.DictReader(out.open()))
+    assert len(rows) == 4  # 2 searches x 1 opening x 2 sides
+    assert {r["search"] for r in rows} == {"PUCT", "Gumbel"}
+    assert {r["first"] for r in rows if r["search"] == "PUCT"} == {"PUCT-trained", "PUCT-initial"}
