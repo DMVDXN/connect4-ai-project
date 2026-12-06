@@ -1,5 +1,6 @@
-﻿Agent,Minimax-d6,UCT-128,RuleBased,Random
-Minimax-d6,-,92%,96%,100%
-UCT-128,8%,-,74%,98%
-RuleBased,4%,26%,-,96%
-Random,0%,2%,4%,-
+﻿Agent,Minimax-d6,UCT-128,Gumbel-128,RuleBased,Random
+Minimax-d6,-,92%,83%,96%,100%
+UCT-128,8%,-,62%,74%,98%
+Gumbel-128,17%,38%,-,73%,100%
+RuleBased,4%,26%,27%,-,96%
+Random,0%,2%,0%,4%,-
