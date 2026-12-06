@@ -160,3 +160,50 @@ def test_results_are_reproducible():
         return [(r.winner, r.num_moves) for r in round_robin(agents, generate_openings(num_openings=3))]
 
     assert run() == run()
+
+
+def test_default_agents_include_gumbel_without_network():
+    from evaluation.evaluate import default_agents
+
+    names = [a.name for a in default_agents(budget=16)]
+    assert names == ["Random", "RuleBased", "Minimax-d6", "UCT-16", "Gumbel-16"]
+
+
+def _save_small_checkpoint(path):
+    pytest.importorskip("torch")
+    from network.model import NetworkConfig, PolicyValueNet
+    from network.training import save_checkpoint
+
+    net = PolicyValueNet(NetworkConfig(channels=8, num_blocks=1, value_hidden=8))
+    save_checkpoint(path, net)
+    return path
+
+
+def test_default_agents_add_network_agents_with_checkpoint(tmp_path):
+    from evaluation.evaluate import default_agents
+
+    ckpt = _save_small_checkpoint(tmp_path / "net.pt")
+    names = [a.name for a in default_agents(budget=16, checkpoint=str(ckpt))]
+    assert names[-3:] == ["Policy", "PUCT-net-16", "Gumbel-net-16"]
+
+
+def test_head_to_head_cli_writes_sweep(tmp_path):
+    from evaluation.head_to_head import load_sweep_csv, main
+
+    out = tmp_path / "sweep.csv"
+    main(["--budgets", "2", "4", "--openings", "2", "--out", str(out)])
+    sweep = load_sweep_csv(out)
+    assert sorted(sweep) == [2, 4]
+    assert sweep[4][0] == "Gumbel-4"
+    assert all(len(records) == 4 for _, records in sweep.values())
+
+
+def test_head_to_head_cli_with_network(tmp_path):
+    from evaluation.head_to_head import load_sweep_csv, main
+
+    ckpt = _save_small_checkpoint(tmp_path / "net.pt")
+    out = tmp_path / "sweep.csv"
+    main(["--budgets", "4", "--openings", "1", "--checkpoint", str(ckpt), "--out", str(out)])
+    agent_a, records = load_sweep_csv(out)[4]
+    assert agent_a == "Gumbel-net-4"
+    assert {r.first for r in records} == {"Gumbel-net-4", "PUCT-net-4"}

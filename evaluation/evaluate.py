@@ -194,21 +194,47 @@ def load_csv(path: str | Path) -> list[GameRecord]:
         ]
 
 
-def default_agents(budget: int = 128, depth: int = 6, seed: int = 0) -> list[Agent]:
-    """The agents that currently implement the common interface.
+def default_agents(
+    budget: int = 128, depth: int = 6, seed: int = 0, checkpoint: str | None = None
+) -> list[Agent]:
+    """Every agent in the tournament.
 
-    Gumbel MCTS and the network-guided variants get added here once they
-    subclass `Agent`.
+    The network-guided agents (Gumbel+net, PUCT+net, plain policy) are only
+    included when a trained `checkpoint` is given.
     """
+    from agents.gumbel_mcts import GumbelMCTSAgent
     from agents.minimax_agent import MinimaxAgent
     from agents.reference_agents import RandomAgent, RuleBasedAgent
     from agents.standard_mcts import StandardMCTSAgent
 
-    return [
+    agents: list[Agent] = [
         RandomAgent(seed=seed, name="Random"),
         RuleBasedAgent(seed=seed + 1, name="RuleBased"),
         MinimaxAgent(depth=depth, seed=seed + 2, name=f"Minimax-d{depth}"),
         StandardMCTSAgent(num_simulations=budget, seed=seed + 3, name=f"UCT-{budget}"),
+        GumbelMCTSAgent(simulation_budget=budget, seed=seed + 4, name=f"Gumbel-{budget}"),
+    ]
+    if checkpoint is not None:
+        agents += network_agents(checkpoint, budget, seed + 5)
+    return agents
+
+
+def network_agents(checkpoint: str, budget: int = 128, seed: int = 0) -> list[Agent]:
+    """Agents guided by a trained policy/value network. Needs torch."""
+    from agents.gumbel_mcts import GumbelMCTSAgent
+    from agents.network_agent import NetworkPolicyAgent
+    from agents.standard_mcts import StandardMCTSAgent, puct_score
+    from network.model import make_network_evaluator
+    from network.training import load_checkpoint
+
+    net, _ = load_checkpoint(checkpoint)
+    factory = lambda _seed: make_network_evaluator(net)
+    return [
+        NetworkPolicyAgent(net, seed=seed, name="Policy"),
+        StandardMCTSAgent(num_simulations=budget, select_score=puct_score,
+                          evaluator_factory=factory, seed=seed + 1, name=f"PUCT-net-{budget}"),
+        GumbelMCTSAgent(simulation_budget=budget, evaluator_factory=factory,
+                        seed=seed + 2, name=f"Gumbel-net-{budget}"),
     ]
 
 
@@ -234,13 +260,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--depth", type=int, default=6, help="minimax search depth")
     parser.add_argument("--seed", type=int, default=0, help="base seed for agents")
     parser.add_argument("--out", default="results/round_robin.csv", help="CSV output path")
+    parser.add_argument("--checkpoint", default=None,
+                        help="trained network checkpoint; adds the network-guided agents")
     args = parser.parse_args(argv)
 
     opening_kwargs = {"num_openings": args.openings}
     if args.opening_seed is not None:
         opening_kwargs["seed"] = args.opening_seed
     openings = generate_openings(**opening_kwargs)
-    agents = default_agents(args.budget, args.depth, args.seed)
+    agents = default_agents(args.budget, args.depth, args.seed, args.checkpoint)
 
     total = len(agents) * (len(agents) - 1) // 2 * len(openings) * 2
     done = 0

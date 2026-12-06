@@ -22,7 +22,8 @@ Set up once with `./setup.sh` (macOS/Linux) or `.\setup.ps1` (Windows), then act
 | What | Command |
 |---|---|
 | Tests | `python -m pytest` |
-| Round-robin tournament | `python -m evaluation.evaluate --out results/round_robin.csv` |
+| Round-robin tournament | `python -m evaluation.evaluate --out results/round_robin.csv` (add `--checkpoint <file>` to include the network-guided agents) |
+| Gumbel vs. standard MCTS budget sweep | `python -m evaluation.head_to_head --out results/gumbel_vs_uct.csv` (with `--checkpoint <file>`: Gumbel+net vs. PUCT+net) |
 | Charts from results | `python -m evaluation.plot_results --round-robin results/round_robin.csv --anchor Random --out results/figures` |
 | Report tables (Markdown, LaTeX, CSV) | `python -m evaluation.tables --round-robin results/round_robin.csv --anchor Random --out results/tables` |
 | Live demo in the browser | `python -m webdemo` (opens http://localhost:8000) |
@@ -31,7 +32,7 @@ Set up once with `./setup.sh` (macOS/Linux) or `.\setup.ps1` (Windows), then act
 **Evaluation code** (`evaluation/`):
 - `openings.py`: the 25 shared openings (4 random moves each, fixed seed, so everyone gets the same list).
 - `evaluate.py`: game runner and round robin. Every pair plays each opening twice, swapping sides. One CSV row per game.
-- `head_to_head.py`: `budget_sweep(make_a, make_b, openings)` plays two agents at budgets 2–256.
+- `head_to_head.py`: `budget_sweep(make_a, make_b, openings)` plays two agents at budgets 2–256; run as a module for the Gumbel vs. standard MCTS sweep.
 - `metrics.py`: Elo (fitted to all games at once) with bootstrap intervals over openings, paired score intervals, win/draw/loss rates.
 - `plot_results.py`: Elo, head-to-head score grid, win/draw/loss bars, and score vs. budget.
 - `tables.py`: standings (W/D/L, score, Elo with interval), head-to-head scores, and one table per budget sweep.
