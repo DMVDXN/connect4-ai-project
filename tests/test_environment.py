@@ -180,3 +180,63 @@ def test_pettingzoo_compatible_sequence_matches_gravity_and_mask():
         np.testing.assert_array_equal(pettingzoo_obs["action_mask"], legal_move_mask(board))
         player = switch_player(player)
 
+
+
+# ---------------------------------------------------------------------------
+# Fast path in Connect4State.apply_action (skips re-validation and only checks
+# for a win around the new piece). It must agree with the slow, fully checked
+# functions on every position, or MCTS results would silently change.
+# ---------------------------------------------------------------------------
+import random as _random  # noqa: E402
+
+from environment import Connect4State as _State, winner as _full_winner  # noqa: E402
+
+
+def test_fast_apply_action_matches_full_board_checks_on_random_games():
+    for game in range(300):
+        rng = _random.Random(game)
+        state = _State()
+        while not state.is_terminal():
+            action = rng.choice(state.legal_actions())
+            child = state.apply_action(action)
+
+            # Rebuild the same position through the slow, validated constructor.
+            slow = _State(child.board, current_player=child.current_player)
+            assert child.winner() == slow.winner() == _full_winner(child.board)
+            assert child.is_terminal() == slow.is_terminal()
+            assert child.legal_actions() == slow.legal_actions()
+            assert child.moves_played == slow.moves_played
+            for player in (1, -1):
+                assert child.reward(player) == slow.reward(player)
+            state = child
+
+
+def test_fast_apply_action_detects_every_win_direction():
+    cases = {
+        "horizontal": [0, 0, 1, 1, 2, 2, 3],
+        "vertical": [0, 1, 0, 1, 0, 1, 0],
+        "diagonal up-right": [0, 1, 1, 2, 2, 3, 2, 3, 3, 6, 3],
+        "diagonal up-left": [6, 5, 5, 4, 4, 3, 4, 3, 3, 0, 3],
+        "win by filling a middle gap": [0, 0, 1, 1, 3, 3, 2],
+    }
+    for name, moves in cases.items():
+        state = state_from_moves(moves)
+        assert state.winner() == 1, name
+        assert state.reward(1) == 1.0 and state.reward(-1) == -1.0, name
+
+
+def test_fast_apply_action_keeps_parent_unchanged_and_rejects_bad_moves():
+    parent = state_from_moves([3, 3])
+    before = parent.board.copy()
+    parent.apply_action(np.int64(3))  # NumPy integers are accepted too
+    np.testing.assert_array_equal(parent.board, before)
+
+    for bad in (-1, 7, 2.0, "3"):
+        with pytest.raises(ValueError):
+            parent.apply_action(bad)
+    full = state_from_moves([3, 3, 3, 3, 3, 3])
+    with pytest.raises(ValueError):
+        full.apply_action(3)
+    finished = state_from_moves([0, 6, 1, 6, 2, 6, 3])
+    with pytest.raises(ValueError):
+        finished.apply_action(4)

@@ -93,13 +93,11 @@ class MCTS:
         num_simulations: int,
         evaluator: Evaluator,
         select_score: Callable[[Node, Node], float] = uct_score,
-        root_selector: Optional[Callable[[Node], int]] = None,  # hook for Role 3 (Gumbel)
         seed: int = 0,
     ):
         self.num_simulations = num_simulations
         self.evaluator = evaluator
         self.select_score = select_score
-        self.root_selector = root_selector
         self.rng = random.Random(seed)
 
     def run(self, root_state: GameState) -> Node:
@@ -155,16 +153,12 @@ class MCTS:
 
         # 1. SELECT: walk down from root while node is expanded and state not terminal.
         while not state.is_terminal() and node.is_expanded():
-              if node is root and self.root_selector is not None:                              # At the root, use self.root_selector(root) if it is set; otherwise
-                  move = self.root_selector(root)
-              else:
-                move = max(
+              move = max(
                     node.children,
                     key=lambda move: self.select_score(node, node.children[move]),             # pick the child maximizing self.select_score(node, child).
                 )
 
               state = state.apply_action(move)                                                 # Apply chosen move to `state`
-
               node = node.children[move]
               path.append(node)                                                                # keep a path of nodes.
 
@@ -238,21 +232,31 @@ class StandardMCTSAgent(Agent):
         seed: int | None = None,
         name: str | None = None,
         select_score: Callable[[Node, Node], float] = uct_score,
+        evaluator_factory: Optional[Callable[[int], Evaluator]] = None,
     ):
-        super().__init__(seed=seed, name=name or f"UCT-{num_simulations}")                                        # call the base class so self.rng and self.name get set up:
+        if select_score is puct_score:
+            super().__init__(seed=seed, name=name or f"PUCT-{num_simulations}")
+        else:
+            super().__init__(seed=seed, name=name or f"UCT-{num_simulations}")                                        # call the base class so self.rng and self.name get set up:
 
         self.num_simulations = num_simulations                                                                    # store num_simulations and select_score on self
         self.select_score = select_score
-
+        self.last_distribution = None
+        self.evaluator_factory = evaluator_factory
 
     def select_action(self, state: GameState) -> int:
         
         move_seed = int(self.rng.integers(10**9))                                                                 # Generate a reproducible seed for this move.    
+
+        if self.evaluator_factory is not None:
+            evaluator = self.evaluator_factory(move_seed)
+        else:
+            evaluator = make_random_rollout_evaluator(random.Random(move_seed))
         
         #build a fresh MCTS
         search = MCTS(
           num_simulations = self.num_simulations,
-          evaluator = make_random_rollout_evaluator(random.Random(move_seed)),
+          evaluator = evaluator,
           select_score = self.select_score,
           seed = move_seed,
         )
@@ -260,4 +264,5 @@ class StandardMCTSAgent(Agent):
 
         # run the search on `state` and return search.best_move(root).
         root = search.run(state)
+        self.last_distribution = search.visit_distribution(root)
         return search.best_move(root)
