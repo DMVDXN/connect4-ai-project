@@ -89,7 +89,7 @@ def render(state: Connect4State, last_move: int | None = None) -> str:
 # --- agents --------------------------------------------------------------------
 
 def make_agent(kind: str, budget: int = 128, depth: int = 6, seed: int | None = None) -> Agent:
-    """Build an agent by short name: random, rule, minimax or mcts."""
+    """Build an agent by short name: random, rule, minimax, mcts or gumbel."""
     kind = kind.lower()
     if kind == "random":
         from agents.reference_agents import RandomAgent
@@ -103,7 +103,10 @@ def make_agent(kind: str, budget: int = 128, depth: int = 6, seed: int | None = 
     if kind in ("mcts", "uct"):
         from agents.standard_mcts import StandardMCTSAgent
         return StandardMCTSAgent(budget, seed=seed, name=f"MCTS ({budget} sims)")
-    raise ValueError(f"unknown agent {kind!r}; choose random, rule, minimax or mcts")
+    if kind == "gumbel":
+        from agents.gumbel_mcts import GumbelMCTSAgent
+        return GumbelMCTSAgent(budget, seed=seed, name=f"Gumbel MCTS ({budget} sims)")
+    raise ValueError(f"unknown agent {kind!r}; choose random, rule, minimax, mcts or gumbel")
 
 
 AGENT_MENU = [
@@ -111,6 +114,7 @@ AGENT_MENU = [
     ("rule", "Rule-based - takes wins, blocks threats"),
     ("minimax", "Minimax - looks ahead with alpha-beta pruning"),
     ("mcts", "Standard MCTS - UCT with random rollouts"),
+    ("gumbel", "Gumbel MCTS - Gumbel sampling and sequential halving at the root"),
 ]
 
 
@@ -198,7 +202,7 @@ def pick_from_menu(read: Callable[[str], str] = input) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Play Connect Four against an agent.")
-    parser.add_argument("--agent", help="random, rule, minimax or mcts (menu if omitted)")
+    parser.add_argument("--agent", help="random, rule, minimax, mcts or gumbel (menu if omitted)")
     parser.add_argument("--first", choices=["human", "agent", "ask"], default="ask",
                         help="who moves first")
     parser.add_argument("--budget", type=int, default=128, help="MCTS simulations per move")

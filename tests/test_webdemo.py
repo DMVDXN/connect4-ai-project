@@ -41,7 +41,7 @@ def test_step_rejects_illegal_moves():
         step({"moves": [0] * 7})
 
 
-@pytest.mark.parametrize("kind", ["random", "rule", "minimax", "mcts"])
+@pytest.mark.parametrize("kind", ["random", "rule", "minimax", "mcts", "gumbel"])
 def test_every_agent_can_move(kind):
     data = step({"moves": [3], "agent": {"kind": kind, "budget": 4, "depth": 2}})
     assert data["agent_move"] in range(7)
@@ -56,7 +56,7 @@ def test_http_round_trip():
         page = urllib.request.urlopen(base + "/").read().decode()
         assert "Connect Four" in page
         agents = json.load(urllib.request.urlopen(base + "/api/agents"))["agents"]
-        assert set(agents) == {"random", "rule", "minimax", "mcts"}
+        assert set(agents) == {"random", "rule", "minimax", "mcts", "gumbel"}
         req = urllib.request.Request(
             base + "/api/step", data=json.dumps({"moves": [0, 0, 7]}).encode(),
             headers={"Content-Type": "application/json"},

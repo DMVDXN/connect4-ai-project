@@ -293,7 +293,7 @@ const ui = {
     red:    { budget: 128, depth: 6 },
     yellow: { budget: 128, depth: 6 },
   },
-  watch: { red: "minimax", yellow: "mcts", running: false },
+  watch: { red: "gumbel", yellow: "mcts", running: false },
   speed: 700,
 };
 let game = null;         // last server response
@@ -317,7 +317,7 @@ async function step(moves, agent = null) {
 // ---------- settings widgets ----------
 function settingsHtml(slot, kind) {
   const s = ui.settings[slot];
-  if (kind === "mcts") {
+  if (kind === "mcts" || kind === "gumbel") {
     const idx = BUDGETS.indexOf(s.budget);
     return `<div class="setting">
       <label>Simulations per move <output id="${slot}-budget-out">${s.budget}</output></label>
@@ -363,7 +363,7 @@ function agentSpec(slot, kind) {
 
 function agentLabel(slot, kind) {
   const base = AGENTS[kind].label;
-  if (kind === "mcts") return `${base} (${ui.settings[slot].budget})`;
+  if (kind === "mcts" || kind === "gumbel") return `${base} (${ui.settings[slot].budget})`;
   if (kind === "minimax") return `${base} (depth ${ui.settings[slot].depth})`;
   return base;
 }

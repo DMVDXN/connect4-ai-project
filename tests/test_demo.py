@@ -32,7 +32,7 @@ def test_parse_column():
     assert demo.parse_column("1", full) is None
 
 
-@pytest.mark.parametrize("kind", ["random", "rule", "minimax", "mcts"])
+@pytest.mark.parametrize("kind", ["random", "rule", "minimax", "mcts", "gumbel"])
 def test_make_agent(kind):
     agent = demo.make_agent(kind, budget=4, depth=2, seed=0)
     assert agent.select_action(Connect4State()) in range(7)

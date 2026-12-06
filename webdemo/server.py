@@ -29,6 +29,7 @@ AGENTS = {
     "rule": {"label": "Rule-based", "blurb": "Takes a win if it can, blocks yours if it must."},
     "minimax": {"label": "Minimax", "blurb": "Looks ahead a fixed number of moves with alpha-beta pruning."},
     "mcts": {"label": "Standard MCTS", "blurb": "UCT tree search with random playouts."},
+    "gumbel": {"label": "Gumbel MCTS", "blurb": "Samples root moves with Gumbel noise, then narrows them down by sequential halving."},
 }
 
 _agent_cache: dict[tuple, Agent] = {}
@@ -52,6 +53,9 @@ def get_agent(kind: str, budget: int, depth: int) -> Agent:
             elif kind == "mcts":
                 from agents.standard_mcts import StandardMCTSAgent
                 agent = StandardMCTSAgent(budget, name=f"MCTS ({budget} sims)")
+            elif kind == "gumbel":
+                from agents.gumbel_mcts import GumbelMCTSAgent
+                agent = GumbelMCTSAgent(budget, name=f"Gumbel MCTS ({budget} sims)")
             else:
                 raise ValueError(f"unknown agent {kind!r}")
             _agent_cache[key] = agent
