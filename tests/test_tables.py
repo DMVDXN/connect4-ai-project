@@ -60,3 +60,45 @@ def test_cli_writes_all_formats(tmp_path):
     for stem in ("standings", "matchups", "budget_no_network"):
         for ext in ("md", "tex", "csv"):
             assert (out / f"{stem}.{ext}").stat().st_size > 0
+
+
+def _game(oid, first, second, winner):
+    return GameRecord(oid, "", first, second, winner, 10, 0.1)
+
+
+def test_seed_average_table_reports_each_seed_and_mean():
+    from evaluation.tables import seed_average_table
+
+    def sweep(a_wins_both):
+        games = []
+        for oid in range(2):
+            games += [_game(oid, "G-4", "P-4", "G-4" if a_wins_both else "P-4"),
+                      _game(oid, "P-4", "G-4", "G-4")]
+        return {4: ("G-4", games)}
+
+    table = seed_average_table("Net", [sweep(True), sweep(False)])
+    assert table.header == ["Budget", "Seed 0", "Seed 1", "Mean", "95% interval"]
+    assert table.rows[0][:4] == ["4", "100%", "50%", "75%"]
+    assert "8 games per budget" in table.note
+
+
+def test_trained_vs_initial_table(tmp_path):
+    import csv
+    from evaluation.tables import trained_vs_initial_table
+
+    path = tmp_path / "tvi.csv"
+    with path.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["seed", "search", "budget", "opening_id", "opening", "first", "second",
+                    "winner", "num_moves", "seconds"])
+        for seed in (0, 1):
+            for search in ("PUCT", "Gumbel"):
+                t, i = f"{search}-trained", f"{search}-initial"
+                w.writerow([seed, search, 8, 0, "", t, i, t, 10, 0.1])
+                w.writerow([seed, search, 8, 0, "", i, t, "" if seed else t, 10, 0.1])
+    table = trained_vs_initial_table(path)
+    assert [r[:4] for r in table.rows] == [
+        ["PUCT", "0", "2", "100%"], ["PUCT", "1", "2", "75%"], ["PUCT", "all", "4", "88%"],
+        ["Gumbel", "0", "2", "100%"], ["Gumbel", "1", "2", "75%"], ["Gumbel", "all", "4", "88%"],
+    ]
+    assert "8 simulations" in table.title

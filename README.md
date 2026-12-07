@@ -23,6 +23,7 @@ Set up once with `./setup.sh` (macOS/Linux) or `.\setup.ps1` (Windows), then act
 |---|---|
 | Tests | `python -m pytest` |
 | Self-play training (one seed) | `python -m training.loop --seed 0` (checkpoints in `checkpoints/seed0/`; `--resume` to continue) |
+| Trained vs. initial network | `python -m evaluation.checkpoint_eval --out results/trained_vs_initial.csv` |
 | Round-robin tournament | `python -m evaluation.evaluate --out results/round_robin.csv` (add `--checkpoint <file>` to include the network-guided agents) |
 | Gumbel vs. standard MCTS budget sweep | `python -m evaluation.head_to_head --out results/gumbel_vs_uct.csv` (with `--checkpoint <file>`: Gumbel+net vs. PUCT+net) |
 | Charts from results | `python -m evaluation.plot_results --round-robin results/round_robin.csv --anchor Random --out results/figures` |
@@ -151,24 +152,24 @@ Work in three phases so a working tournament exists early and training starts as
 - [ ] Reference agents (random, rule-based, minimax)
 - [ ] Standard MCTS with UCT
 - [ ] No-network Gumbel (sequential halving)
-- [ ] Working round-robin among the no-network agents
+- [x] Working round-robin among the no-network agents
 
 ### Phase 2: Network and Training — *target: [date]*
 
 - [ ] Policy/value network and training step
 - [ ] PUCT and self-play
 - [ ] Network-guided Gumbel
-- [ ] Training runs across three seeds, with checkpoints
+- [x] Training runs across three seeds, with checkpoints
 
 > [!TIP]
 > Start training runs as early as possible, since three seeds of self-play take real time to run.
 
 ### Phase 3: Experiments and Write-Up — *target: [date]*
 
-- [ ] Round-robin at 128 simulations
-- [ ] Head-to-head budget sweep
-- [ ] Trained-vs-initial checkpoint evaluation
-- [ ] Plots, averages, and confidence intervals
+- [x] Round-robin at 128 simulations
+- [x] Head-to-head budget sweep
+- [x] Trained-vs-initial checkpoint evaluation
+- [x] Plots, averages, and confidence intervals
 - [ ] Final report
 
 > [!NOTE]

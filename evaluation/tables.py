@@ -7,6 +7,10 @@ Tables:
   standings   one row per agent: W/D/L, score, Elo with 95% interval
   matchups    score of each agent (row) against each opponent (column)
   budget_*    one row per budget for each head-to-head sweep
+  seeds_*     one row per budget, averaged over training seeds
+  trained_vs_initial   trained network vs. untrained, per seed and search
+
+    python -m evaluation.tables --seed-average "Network=results/gumbel_vs_puct_net_seed0.csv,..."         --trained-vs-initial results/trained_vs_initial.csv --out results/tables/network
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ from __future__ import annotations
 import argparse
 import csv
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from evaluation.evaluate import GameRecord, load_csv, pairwise_tally, tally
@@ -139,6 +143,67 @@ def budget_table(label: str, sweep: Sweep) -> Table:
                       "the two side-swapped games from each opening as one paired observation.")
 
 
+def _pool_seeds(groups: Sequence[Sequence[GameRecord]]) -> list[GameRecord]:
+    """Merge games from several seeds, keeping each (seed, opening) its own pair."""
+    return [replace(r, opening_id=i * 10_000 + r.opening_id)
+            for i, records in enumerate(groups) for r in records]
+
+
+def seed_average_table(label: str, sweeps: Sequence[Sweep]) -> Table:
+    """One row per budget: each seed's score, the mean, and a pooled interval."""
+    budgets = sorted(set.intersection(*(set(s) for s in sweeps)))
+    rows = []
+    a_name = b_name = ""
+    for budget in budgets:
+        scores, groups = [], []
+        for sweep in sweeps:
+            a_name, records = sweep[budget]
+            scores.append(paired_score(records, a_name)[0])
+            groups.append(records)
+        b_name = next(n for r in groups[0] for n in (r.first, r.second) if n != a_name)
+        _, low, high = paired_score(_pool_seeds(groups), a_name)
+        mean = sum(scores) / len(scores)
+        rows.append([str(budget)] + [_pct(s) for s in scores]
+                    + [_pct(mean), f"[{_pct(low)}, {_pct(high)}]"])
+    a_base, b_base = a_name.rsplit("-", 1)[0], b_name.rsplit("-", 1)[0]
+    games = sum(len(s[budgets[0]][1]) for s in sweeps)
+    return Table(f"{label}: {a_base} vs. {b_base}, averaged over {len(sweeps)} training seeds",
+                 ["Budget"] + [f"Seed {i}" for i in range(len(sweeps))] + ["Mean", "95% interval"],
+                 rows,
+                 note=f"Scores are from {a_base}'s side; {games} games per budget in total. "
+                      "The interval pools all seeds, treating the two side-swapped games from "
+                      "each opening under each seed as one paired observation.")
+
+
+def trained_vs_initial_table(path: str | Path) -> Table:
+    """Score of the trained network against the untrained one, per seed and search."""
+    by_key: dict[tuple[str, str], list[GameRecord]] = {}
+    budget = ""
+    with Path(path).open(newline="") as f:
+        for row in csv.DictReader(f):
+            budget = row["budget"]
+            record = GameRecord(int(row["opening_id"]), row["opening"], row["first"],
+                                row["second"], row["winner"], int(row["num_moves"]),
+                                float(row["seconds"]))
+            by_key.setdefault((row["search"], row["seed"]), []).append(record)
+    rows = []
+    for search in sorted({k[0] for k in by_key}, key=lambda s: (s != "PUCT", s)):
+        name = f"{search}-trained"
+        seeds = sorted((k[1] for k in by_key if k[0] == search), key=int)
+        groups = [by_key[(search, s)] for s in seeds]
+        for seed, records in zip(seeds, groups):
+            score, low, high = paired_score(records, name)
+            rows.append([search, seed, str(len(records)), _pct(score), f"[{_pct(low)}, {_pct(high)}]"])
+        score, low, high = paired_score(_pool_seeds(groups), name)
+        rows.append([search, "all", str(sum(map(len, groups))), _pct(score),
+                     f"[{_pct(low)}, {_pct(high)}]"])
+    return Table(f"Trained vs. initial network ({budget} simulations)",
+                 ["Search", "Seed", "Games", "Trained score", "95% interval"], rows,
+                 align=["l", "l", "r", "r", "r"],
+                 note="Same search on both sides; only the network differs (final checkpoint "
+                      "vs. untrained). Draws count as half a win. Intervals are 95%, paired by opening.")
+
+
 def write_table(table: Table, out: Path, stem: str) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
     paths = [out / f"{stem}.md", out / f"{stem}.tex", out / f"{stem}.csv"]
@@ -158,6 +223,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--anchor", default=None, help="agent fixed at Elo 0, e.g. Random")
     parser.add_argument("--sweep", action="append", default=[],
                         help='"label=path.csv" from head_to_head; repeat for each condition')
+    parser.add_argument("--seed-average", action="append", default=[],
+                        help='"label=seed0.csv,seed1.csv,..." sweeps to average over seeds')
+    parser.add_argument("--trained-vs-initial", help="CSV written by evaluation.checkpoint_eval")
     parser.add_argument("--out", default="results/tables")
     args = parser.parse_args(argv)
     out = Path(args.out)
@@ -170,8 +238,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     for item in args.sweep:
         label, _, path = item.partition("=")
         tables.append((f"budget_{_slug(label)}", budget_table(label, load_sweep_csv(path))))
+    for item in args.seed_average:
+        label, _, paths = item.partition("=")
+        sweeps = [load_sweep_csv(p) for p in paths.split(",")]
+        tables.append((f"seeds_{_slug(label)}", seed_average_table(label, sweeps)))
+    if args.trained_vs_initial:
+        tables.append(("trained_vs_initial", trained_vs_initial_table(args.trained_vs_initial)))
     if not tables:
-        parser.error("give --round-robin and/or --sweep")
+        parser.error("give --round-robin, --sweep, --seed-average or --trained-vs-initial")
 
     for stem, table in tables:
         write_table(table, out, stem)
