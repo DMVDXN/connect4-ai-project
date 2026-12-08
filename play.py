@@ -130,7 +130,9 @@ def play_game(
           print_fn(format_thinking(distribution))
 
       state = state.apply_action(move)
-
+      if display is not None:
+        display.show_move(move)
+    
     print_fn(str(state))
 
     reward = state.reward(human_player)
@@ -153,6 +155,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=None, help="seed for a reproducible agent")
     parser.add_argument("--depth", type=int, default=6, help="search depth for the minimax agent")
     parser.add_argument("--checkpoint", default=None, help="saved network file for the puct agent")
+    parser.add_argument("--board", action="store_true", help=" also show the game in PettingZoo's window")
+
     args = parser.parse_args()
     if args.agent == "puct" and args.checkpoint is None:
         parser.error("--checkpoint is required when --agent is puct")
@@ -161,12 +165,19 @@ def main() -> None:
     print(f"Connect Four vs. {agent.name}. Columns are numbered 0-6. Ctrl+C to quit.\n")
     try:
         while True:
-            play_game(agent, human_first=not args.second, show_thinking=args.show_thinking)
+            display = None
+            if args.board:
+                from pettingzoo_board import PettingZooBoard
+                display = PettingZooBoard()
+            play_game(agent, human_first=not args.second,
+                show_thinking=args.show_thinking, display=display)
+            if display is not None:
+                input("Press Enter to close the board window...")
+                display.close()
             if input("\nPlay again? (y/n): ").strip().lower() != "y":
                 break
     except (KeyboardInterrupt, EOFError):
         print("\nThanks for playing!")
-
 
 if __name__ == "__main__":
     main()
