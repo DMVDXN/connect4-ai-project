@@ -106,6 +106,7 @@ def play_game(
     show_thinking: bool = False,
     input_fn: Callable[[str], str] = input,
     print_fn: Callable[[str], None] = print,
+     display=None,
 ) -> Connect4State:
     # play game against `agent` and return the final state.
     state = Connect4State()
