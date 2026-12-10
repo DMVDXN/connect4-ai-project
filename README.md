@@ -6,11 +6,40 @@ Course project comparing Gumbel-style Monte Carlo Tree Search with standard MCTS
 
 ## Contents
 
+- [Running the Code](#running-the-code)
 - [Roles and Responsibilities](#roles-and-responsibilities)
 - [Shared Interfaces](#shared-interfaces)
 - [Fairness Rules for Search Comparisons](#fairness-rules-for-search-comparisons)
 - [Timeline](#timeline)
 - [Responsibility Summary](#responsibility-summary)
+
+---
+
+## Running the Code
+
+Set up once with `./setup.sh` (macOS/Linux) or `.\setup.ps1` (Windows), then activate `.venv`. Run everything from the repo root.
+
+| What | Command |
+|---|---|
+| Tests | `python -m pytest` |
+| Self-play training (one seed) | `python -m training.loop --seed 0` (checkpoints in `checkpoints/seed0/`; `--resume` to continue) |
+| Trained vs. initial network | `python -m evaluation.checkpoint_eval --out results/trained_vs_initial.csv` |
+| Round-robin tournament | `python -m evaluation.evaluate --out results/round_robin.csv` (add `--checkpoint <file>` to include the network-guided agents) |
+| Gumbel vs. standard MCTS budget sweep | `python -m evaluation.head_to_head --out results/gumbel_vs_uct.csv` (with `--checkpoint <file>`: Gumbel+net vs. PUCT+net) |
+| Charts from results | `python -m evaluation.plot_results --round-robin results/round_robin.csv --anchor Random --out results/figures` |
+| Report tables (Markdown, LaTeX, CSV) | `python -m evaluation.tables --round-robin results/round_robin.csv --anchor Random --out results/tables` |
+| Live demo in the browser | `python -m webdemo` (opens http://localhost:8000) |
+| Live demo in the terminal | `python demo.py` or `python demo.py --watch minimax mcts` |
+
+**Evaluation code** (`evaluation/`):
+- `openings.py`: the 25 shared openings (4 random moves each, fixed seed, so everyone gets the same list).
+- `evaluate.py`: game runner and round robin. Every pair plays each opening twice, swapping sides. One CSV row per game.
+- `head_to_head.py`: `budget_sweep(make_a, make_b, openings)` plays two agents at budgets 2–256; run as a module for the Gumbel vs. standard MCTS sweep.
+- `metrics.py`: Elo (fitted to all games at once) with bootstrap intervals over openings, paired score intervals, win/draw/loss rates.
+- `plot_results.py`: Elo, head-to-head score grid, win/draw/loss bars, and score vs. budget.
+- `tables.py`: standings (W/D/L, score, Elo with interval), head-to-head scores, and one table per budget sweep.
+
+Any agent that subclasses `agents.base_agent.Agent` can be added to the tournament; see `default_agents()` in `evaluation/evaluate.py`.
 
 ---
 
@@ -123,24 +152,24 @@ Work in three phases so a working tournament exists early and training starts as
 - [ ] Reference agents (random, rule-based, minimax)
 - [ ] Standard MCTS with UCT
 - [ ] No-network Gumbel (sequential halving)
-- [ ] Working round-robin among the no-network agents
+- [x] Working round-robin among the no-network agents
 
 ### Phase 2: Network and Training — *target: [date]*
 
 - [ ] Policy/value network and training step
 - [ ] PUCT and self-play
 - [ ] Network-guided Gumbel
-- [ ] Training runs across three seeds, with checkpoints
+- [x] Training runs across three seeds, with checkpoints
 
 > [!TIP]
 > Start training runs as early as possible, since three seeds of self-play take real time to run.
 
 ### Phase 3: Experiments and Write-Up — *target: [date]*
 
-- [ ] Round-robin at 128 simulations
-- [ ] Head-to-head budget sweep
-- [ ] Trained-vs-initial checkpoint evaluation
-- [ ] Plots, averages, and confidence intervals
+- [x] Round-robin at 128 simulations
+- [x] Head-to-head budget sweep
+- [x] Trained-vs-initial checkpoint evaluation
+- [x] Plots, averages, and confidence intervals
 - [ ] Final report
 
 > [!NOTE]

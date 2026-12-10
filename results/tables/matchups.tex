@@ -1,0 +1,15 @@
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrrr}
+\hline
+Agent & Minimax-d6 & UCT-128 & Gumbel-128 & RuleBased & Random \\
+\hline
+Minimax-d6 & - & 92\% & 83\% & 96\% & 100\% \\
+UCT-128 & 8\% & - & 62\% & 74\% & 98\% \\
+Gumbel-128 & 17\% & 38\% & - & 73\% & 100\% \\
+RuleBased & 4\% & 26\% & 27\% & - & 96\% \\
+Random & 0\% & 2\% & 0\% & 4\% & - \\
+\hline
+\end{tabular}
+\caption{Head-to-head scores (row agent vs. column agent). Each cell is the row agent's score; draws count as half a win.}
+\end{table}
