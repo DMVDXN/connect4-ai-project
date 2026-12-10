@@ -73,7 +73,6 @@ def make_random_rollout_evaluator(rng: random.Random) -> Evaluator:
         # 2. remember who is to move at the START (perspective player)
         perspective_player = state.current_player
 
-        # 3. on a COPY, play rng.choice(legal moves) until terminal
         rollout_state = state
 
         while not rollout_state.is_terminal():
@@ -122,7 +121,7 @@ class MCTS:
         path = [root, node]                                                                    # start the path as [root, that child].
 
         # 1. SELECT: walk down from root while node is expanded and state not terminal.
-        while not state.is_terminal() and node.is_expanded():                                  # At the root, use self.root_selector(root) if it is set; otherwise
+        while not state.is_terminal() and node.is_expanded():                                  
             move = max(
               node.children,
               key=lambda move: self.select_score(node, node.children[move]),             # pick the child maximizing self.select_score(node, child).
@@ -134,7 +133,7 @@ class MCTS:
             path.append(node)                                                                # keep a path of nodes.
 
         # 2. EVALUATE:
-        if state.is_terminal():                                                                # terminal: value from perspective of state.to_play() (who would move next)
+        if state.is_terminal():                                                              
             value = float(state.reward(state.current_player))
         else:
             value = self._expand(node, state)
