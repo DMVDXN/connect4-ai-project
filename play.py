@@ -18,7 +18,7 @@ from agents.reference_agents import RandomAgent, RuleBasedAgent
 # ---------------------------------------------------------------------------
 # Choosing the opponent
 # ---------------------------------------------------------------------------
-AGENT_CHOICES = ["uct", "puct", "minimax", "rule", "random"]
+AGENT_CHOICES = ["uct", "puct", "gumbel", "gumbel-net", "minimax", "rule", "random"]
 
 
 def make_agent(kind: str, num_simulations: int, seed: Optional[int], depth: int = 6, checkpoint: Optional[str] = None) -> Agent:
@@ -39,6 +39,21 @@ def make_agent(kind: str, num_simulations: int, seed: Optional[int], depth: int 
             seed=seed,
             select_score=puct_score,
             evaluator_factory=lambda move_seed: make_network_evaluator(net)
+        )
+    elif kind == "gumbel":
+        from agents.gumbel_mcts import GumbelMCTSAgent
+        return GumbelMCTSAgent(simulation_budget=num_simulations, seed=seed)
+    elif kind == "gumbel-net":
+        if checkpoint is None:
+            raise ValueError("--checkpoint is required for the gumbel-net agent")
+        from agents.gumbel_mcts import GumbelMCTSAgent
+        from network.model import make_network_evaluator
+        from network.training import load_checkpoint
+        net, _ = load_checkpoint(checkpoint)
+        return GumbelMCTSAgent(
+            simulation_budget=num_simulations,
+            seed=seed,
+            evaluator_factory=lambda move_seed: make_network_evaluator(net),
         )
     elif kind == "minimax":
         agent = MinimaxAgent(depth=depth, seed=seed, name=f"Minimax-d{depth}")
@@ -159,8 +174,8 @@ def main() -> None:
     parser.add_argument("--board", action="store_true", help=" also show the game in PettingZoo's window")
 
     args = parser.parse_args()
-    if args.agent == "puct" and args.checkpoint is None:
-        parser.error("--checkpoint is required when --agent is puct")
+    if args.agent in ("puct", "gumbel-net") and args.checkpoint is None:
+        parser.error("--checkpoint is required for network agents")
 
     agent = make_agent(args.agent, args.simulations, args.seed, args.depth, args.checkpoint)
     print(f"Connect Four vs. {agent.name}. Columns are numbered 0-6. Ctrl+C to quit.\n")
