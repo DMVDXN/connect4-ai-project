@@ -57,6 +57,9 @@ def test_http_round_trip():
         assert "Connect Four" in page
         agents = json.load(urllib.request.urlopen(base + "/api/agents"))["agents"]
         assert set(agents) == {"random", "rule", "minimax", "mcts", "gumbel"}
+        openings = json.load(urllib.request.urlopen(base + "/api/openings"))["openings"]
+        assert len(openings) == 25 and all(len(o) == 4 for o in openings)
+        assert step({"moves": openings[0]})["moves"] == openings[0]
         req = urllib.request.Request(
             base + "/api/step", data=json.dumps({"moves": [0, 0, 7]}).encode(),
             headers={"Content-Type": "application/json"},

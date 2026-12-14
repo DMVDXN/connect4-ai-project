@@ -198,6 +198,37 @@
   .log .dot { width: 12px; height: 12px; border-radius: 50%; }
   .log .t { color: var(--muted); }
   .empty { color: var(--muted); font-size: 13px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+  .check input { margin: 3px 0 0; accent-color: var(--accent); }
+  .check small { display: block; color: var(--muted); font-size: 12px; }
+  .entrants { display: grid; gap: 8px; }
+  .entrant { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: grid; gap: 8px; }
+  .entrant:has(input[type=checkbox]:checked) { border-color: var(--accent); }
+  .locked-note { color: var(--muted); font-size: 12px; }
+  .matchline {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+    font-size: 14px; color: var(--muted); min-height: 20px; text-align: center;
+  }
+  .matchline b { color: var(--text); }
+  .matchline .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .score.lead { border-color: var(--accent); }
+  .standings {
+    border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    width: min(100%, 560px);
+  }
+  .standings th, .standings td { padding: 7px 12px; text-align: right; border-bottom: 1px solid var(--line); }
+  .standings th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+  .standings th:nth-child(2), .standings td:nth-child(2) { text-align: left; }
+  .standings tr:last-child td { border-bottom: 0; }
+  .standings tr.playing td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .standings td.pts { font-weight: 700; }
+  .results { max-height: 200px; overflow: auto; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  .results li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .results li:last-child { border-bottom: 0; }
+  .results .n { color: var(--muted); min-width: 28px; }
+  .results .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .results .out { margin-left: auto; font-weight: 600; }
   .hint { color: var(--muted); font-size: 12px; text-align: center; }
   .error { color: var(--red); font-size: 14px; }
   [hidden] { display: none !important; }
@@ -206,11 +237,12 @@
 <body>
 <header>
   <h1>Connect Four · Search Agents</h1>
-  <p>Play against the project's agents, or watch two of them play each other.</p>
+  <p>Play against the project's agents, watch two of them play a match, or run a tournament.</p>
 </header>
 
 <main>
   <section class="stage">
+    <div class="matchline" id="matchline"></div>
     <div class="status" id="status"></div>
     <div class="board-wrap">
       <div class="ghost-row" id="ghosts"></div>
@@ -218,6 +250,7 @@
     </div>
     <div class="col-labels" id="labels"></div>
     <div class="scoreboard" id="scoreboard"></div>
+    <table class="standings" id="standings" hidden></table>
     <div class="hint" id="hint">Click a column or press 1–7 to drop a piece.</div>
     <div class="error" id="error" hidden></div>
   </section>
@@ -250,24 +283,66 @@
 
     <!-- watch mode -->
     <div id="watch-panel" class="settings" hidden>
-      <div class="watch-side">
-        <div class="title"><span class="dot" style="background:var(--red)"></span>Red</div>
-        <select id="watch-red"></select>
-        <div class="settings" id="watch-red-settings"></div>
+      <div id="watch-setup" class="settings">
+        <div class="seg">
+          <button id="wk-match" class="on">Match</button>
+          <button id="wk-tour">Tournament</button>
+        </div>
+
+        <div id="match-setup" class="settings">
+          <div class="watch-side">
+            <div class="title"><span class="dot" style="background:var(--red)"></span>Agent A <small class="locked-note">(red in game 1)</small></div>
+            <select id="watch-red"></select>
+            <div class="settings" id="watch-red-settings"></div>
+          </div>
+          <div class="watch-side">
+            <div class="title"><span class="dot" style="background:var(--yellow)"></span>Agent B <small class="locked-note">(yellow in game 1)</small></div>
+            <select id="watch-yellow"></select>
+            <div class="settings" id="watch-yellow-settings"></div>
+          </div>
+          <div class="setting">
+            <label>Games <output id="games-out"></output></label>
+            <input type="range" id="games" min="1" max="50" value="10">
+          </div>
+          <label class="check"><input type="checkbox" id="swap" checked>
+            <span>Swap colours every game<small>So neither agent always gets the first move.</small></span></label>
+        </div>
+
+        <div id="tour-setup" class="settings" hidden>
+          <div>
+            <h2>Entrants</h2>
+            <div class="entrants" id="entrants"></div>
+          </div>
+          <div class="setting">
+            <label>Games per pairing <output id="per-pair-out"></output></label>
+            <input type="range" id="per-pair" min="1" max="10" value="2">
+            <small>Every agent plays every other one; colours alternate within a pairing. Win = 1 point, draw = ½.</small>
+          </div>
+        </div>
+
+        <label class="check"><input type="checkbox" id="use-openings" checked>
+          <span>Start from the shared openings<small>The 25 four-move openings from evaluation/openings.py, so repeated games differ.</small></span></label>
       </div>
-      <div class="watch-side">
-        <div class="title"><span class="dot" style="background:var(--yellow)"></span>Yellow</div>
-        <select id="watch-yellow"></select>
-        <div class="settings" id="watch-yellow-settings"></div>
-      </div>
+      <div class="locked-note" id="locked-note" hidden>Press Reset to change the agents or the format.</div>
+
       <div class="setting">
         <label>Pause between moves <output id="speed-out"></output></label>
         <input type="range" id="speed" min="0" max="2000" step="100" value="700">
+      </div>
+      <div class="setting">
+        <label>Pause between games <output id="game-pause-out"></output></label>
+        <input type="range" id="game-pause" min="0" max="5000" step="250" value="2000">
       </div>
       <div class="row">
         <button class="btn primary" id="watch-start">Start</button>
         <button class="btn" id="watch-reset">Reset</button>
       </div>
+    </div>
+
+    <div id="results-box" hidden>
+      <h2>Games</h2>
+      <ol class="results" id="results"></ol>
+      <div class="empty" id="results-empty">No games finished yet.</div>
     </div>
 
     <div>
@@ -294,13 +369,23 @@ const ui = {
     yellow: { budget: 128, depth: 6 },
   },
   watch: { red: "gumbel", yellow: "mcts", running: false },
+  watchKind: "match",    // "match" (A vs B over n games) or "tour" (round robin)
+  games: 10,
+  swap: true,
+  useOpenings: true,
+  tour: { entrants: new Set(["random", "rule", "minimax", "mcts", "gumbel"]), perPair: 2 },
   speed: 700,
+  gamePause: 2000,
 };
 let game = null;         // last server response
 let log = [];
 let busy = false;
 let gameId = 0;          // bumps on every new game so stale replies are ignored
 const score = { you: 0, agent: 0, draw: 0 };
+let OPENINGS = [];
+// A watch series: the list of games to play (built when Start is pressed) and the results so far.
+const series = { schedule: null, index: 0, results: [], recorded: false };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- server ----------
 async function step(moves, agent = null) {
@@ -357,6 +442,24 @@ function renderWatchSettings() {
   }
 }
 
+function renderEntrants() {
+  const box = $("entrants");
+  box.innerHTML = Object.entries(AGENTS).map(([k, a]) => `
+    <div class="entrant">
+      <label class="check"><input type="checkbox" data-kind="${k}" ${ui.tour.entrants.has(k) ? "checked" : ""}>
+        <b>${a.label}</b></label>
+      <div class="settings" id="t-${k}-settings" ${ui.tour.entrants.has(k) ? "" : "hidden"}>${settingsHtml(`t-${k}`, k)}</div>
+    </div>`).join("");
+  bindSettings(box);
+  box.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const k = cb.dataset.kind;
+      if (cb.checked) ui.tour.entrants.add(k); else ui.tour.entrants.delete(k);
+      $(`t-${k}-settings`).hidden = !cb.checked;
+    });
+  });
+}
+
 function agentSpec(slot, kind) {
   return { kind, budget: ui.settings[slot].budget, depth: ui.settings[slot].depth };
 }
@@ -375,8 +478,105 @@ function nameOf(player) {
   if (ui.mode === "play") {
     return player === humanPlayer() ? "You" : agentLabel("play", ui.opponent);
   }
+  const g = currentGame();
+  if (g) return (player === 1 ? g.red : g.yellow).label;
+  if (ui.watchKind === "tour") return player === 1 ? "Red" : "Yellow";
   const side = player === 1 ? "red" : "yellow";
   return agentLabel(side, ui.watch[side]);
+}
+
+// ---------- watch series ----------
+function currentGame() {
+  return series.schedule ? series.schedule.games[series.index] : null;
+}
+
+function openingFor(i) {
+  return ui.useOpenings && OPENINGS.length ? OPENINGS[i % OPENINGS.length] : [];
+}
+
+// Freeze an agent's settings for the whole series, so moving a slider mid-series can't mix setups.
+function entry(slot, kind) {
+  const s = ui.settings[slot];
+  return { id: slot, kind, budget: s.budget, depth: s.depth, label: agentLabel(slot, kind) };
+}
+
+function buildSchedule() {
+  const games = [];
+  let players;
+  if (ui.watchKind === "match") {
+    const a = entry("red", ui.watch.red), b = entry("yellow", ui.watch.yellow);
+    if (a.label === b.label) { a.label += " · A"; b.label += " · B"; }
+    players = [a, b];
+    for (let g = 0; g < ui.games; g++) {
+      const swapped = ui.swap && g % 2 === 1;
+      // With swapping, each opening is played twice, once from each side.
+      games.push({ red: swapped ? b : a, yellow: swapped ? a : b,
+                   opening: openingFor(ui.swap ? Math.floor(g / 2) : g) });
+    }
+  } else {
+    players = Object.keys(AGENTS).filter((k) => ui.tour.entrants.has(k)).map((k) => entry(`t-${k}`, k));
+    if (players.length < 2) throw new Error("pick at least two agents for the tournament");
+    for (let i = 0; i < players.length; i++) {
+      for (let j = i + 1; j < players.length; j++) {
+        for (let g = 0; g < ui.tour.perPair; g++) {
+          const [red, yellow] = g % 2 === 0 ? [players[i], players[j]] : [players[j], players[i]];
+          games.push({ red, yellow, opening: openingFor(Math.floor(g / 2)) });
+        }
+      }
+    }
+  }
+  return { kind: ui.watchKind, players, games };
+}
+
+function clearSeries() {
+  series.schedule = null;
+  series.index = 0;
+  series.results = [];
+  series.recorded = false;
+  setLocked(false);
+}
+
+function setLocked(on) {
+  $("watch-setup").querySelectorAll("input, select, button").forEach((el) => { el.disabled = on; });
+  $("locked-note").hidden = !on;
+}
+
+function seriesFinished() {
+  return series.schedule && series.results.length === series.schedule.games.length;
+}
+
+async function startScheduledGame() {
+  gameId++;
+  busy = false;
+  showError(null);
+  const g = currentGame();
+  game = await step(g.opening);
+  log = g.opening.map((col, i) => ({ player: i % 2 ? -1 : 1, name: "Opening", col, seconds: null }));
+  series.recorded = false;
+  render();
+}
+
+function recordSeriesResult() {
+  if (series.recorded || !game.terminal) return;
+  series.recorded = true;
+  const g = currentGame();
+  series.results.push({ n: series.index + 1, red: g.red, yellow: g.yellow,
+                        winner: game.winner, moves: game.moves.length });
+  render();
+}
+
+function tally() {
+  const rows = new Map(series.schedule.players.map((p) => [p.id, { p, played: 0, w: 0, d: 0, l: 0 }]));
+  for (const r of series.results) {
+    const red = rows.get(r.red.id), yellow = rows.get(r.yellow.id);
+    red.played++; yellow.played++;
+    if (!r.winner) { red.d++; yellow.d++; }
+    else if (r.winner === 1) { red.w++; yellow.l++; }
+    else { yellow.w++; red.l++; }
+  }
+  const list = [...rows.values()];
+  list.forEach((row) => { row.pts = row.w + row.d / 2; });
+  return list;
 }
 
 function isHumanTurn() {
@@ -475,7 +675,7 @@ function renderStatus(thinking = false) {
   } else if (ui.mode === "watch") {
     el.innerHTML = ui.watch.running
       ? `<span class="chip" style="background:${color(p)}"></span>${nameOf(p)} to move`
-      : "Press Start to watch";
+      : series.schedule ? "Paused" : "Press Start to watch";
   } else {
     el.innerHTML = `<span class="chip" style="background:${color(p)}"></span>${nameOf(p)} to move`;
   }
@@ -495,10 +695,79 @@ function renderLog() {
 
 function renderScore() {
   const box = $("scoreboard");
-  if (ui.mode !== "play") { box.innerHTML = ""; return; }
-  box.innerHTML = `<div class="score">You<b>${score.you}</b></div>
-    <div class="score">${AGENTS[ui.opponent].label}<b>${score.agent}</b></div>
-    <div class="score">Draws<b>${score.draw}</b></div>`;
+  renderMatchline();
+  renderStandings();
+  renderResults();
+  if (ui.mode === "play") {
+    box.innerHTML = `<div class="score">You<b>${score.you}</b></div>
+      <div class="score">${AGENTS[ui.opponent].label}<b>${score.agent}</b></div>
+      <div class="score">Draws<b>${score.draw}</b></div>`;
+    return;
+  }
+  if (!series.schedule || series.schedule.kind !== "match") { box.innerHTML = ""; return; }
+  const [a, b] = tally();
+  const draws = a.d;
+  box.innerHTML = `
+    <div class="score ${a.w > b.w ? "lead" : ""}">${a.p.label}<b>${a.w}</b></div>
+    <div class="score ${b.w > a.w ? "lead" : ""}">${b.p.label}<b>${b.w}</b></div>
+    <div class="score">Draws<b>${draws}</b></div>`;
+}
+
+function renderMatchline() {
+  const el = $("matchline");
+  const g = currentGame();
+  if (ui.mode !== "watch" || !g) { el.innerHTML = ""; return; }
+  const total = series.schedule.games.length;
+  if (seriesFinished()) {
+    const rows = tally().sort((x, y) => y.pts - x.pts || y.w - x.w);
+    const top = rows[0], second = rows[1];
+    let text;
+    if (series.schedule.kind === "match") {
+      text = top.w === second.w
+        ? `Match over: tied ${top.w}–${second.w} (${top.d} draws)`
+        : `Match over: <b>${top.p.label}</b> wins ${top.w}–${second.w} (${top.d} draws)`;
+    } else {
+      text = top.pts === second.pts
+        ? `Tournament over: <b>${top.p.label}</b> and <b>${second.p.label}</b> tie for first on ${top.pts} pts`
+        : `Tournament over: <b>${top.p.label}</b> wins with ${top.pts} pts`;
+    }
+    el.innerHTML = text;
+    return;
+  }
+  const opening = g.opening.length ? ` · opening ${g.opening.map((c) => c + 1).join("-")}` : "";
+  el.innerHTML = `<span>Game <b>${series.index + 1}</b> of ${total}</span> ·
+    <span class="dot" style="background:var(--red)"></span><b>${g.red.label}</b> vs
+    <span class="dot" style="background:var(--yellow)"></span><b>${g.yellow.label}</b>${opening}`;
+}
+
+function renderStandings() {
+  const table = $("standings");
+  if (ui.mode !== "watch" || !series.schedule || series.schedule.kind !== "tour") {
+    table.hidden = true; table.innerHTML = ""; return;
+  }
+  const g = currentGame();
+  const now = seriesFinished() ? new Set() : new Set([g.red.id, g.yellow.id]);
+  const rows = tally().sort((x, y) => y.pts - x.pts || y.w - x.w || x.l - y.l);
+  const perAgent = (series.schedule.players.length - 1) * ui.tour.perPair;
+  table.innerHTML = `<tr><th>#</th><th>Agent</th><th>Played</th><th>W</th><th>D</th><th>L</th><th>Pts</th></tr>` +
+    rows.map((r, i) => `<tr class="${now.has(r.p.id) ? "playing" : ""}">
+      <td>${i + 1}</td><td>${r.p.label}</td><td>${r.played}/${perAgent}</td>
+      <td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td class="pts">${r.pts}</td></tr>`).join("");
+  table.hidden = false;
+}
+
+function renderResults() {
+  const show = ui.mode === "watch" && !!series.schedule;
+  $("results-box").hidden = !show;
+  if (!show) return;
+  $("results").innerHTML = [...series.results].reverse().map((r) => {
+    const out = !r.winner ? "Draw" : `${(r.winner === 1 ? r.red : r.yellow).label} wins`;
+    return `<li><span class="n">${r.n}.</span>
+      <span class="dot" style="background:var(--red)"></span>${r.red.label} vs
+      <span class="dot" style="background:var(--yellow)"></span>${r.yellow.label}
+      <span class="out">${out} · ${r.moves} moves</span></li>`;
+  }).join("");
+  $("results-empty").hidden = series.results.length > 0;
 }
 
 function showError(err) {
@@ -519,6 +788,7 @@ async function newGame() {
   gameId++;
   ui.watch.running = false;
   $("watch-start").textContent = "Start";
+  clearSeries();
   busy = false;
   log = [];
   showError(null);
@@ -555,8 +825,8 @@ async function agentMove() {
   let spec;
   if (ui.mode === "play") spec = agentSpec("play", ui.opponent);
   else {
-    const side = player === 1 ? "red" : "yellow";
-    spec = agentSpec(side, ui.watch[side]);
+    const e = player === 1 ? currentGame().red : currentGame().yellow;
+    spec = { kind: e.kind, budget: e.budget, depth: e.depth };
   }
   const name = nameOf(player);
   renderStatus(true);
@@ -568,10 +838,7 @@ async function agentMove() {
     log.push({ player, name, col: next.agent_move, seconds: next.seconds });
     busy = false;
     render(next.agent_move);
-    if (game.terminal) {
-      recordResult(); renderScore();
-      if (ui.mode === "watch") { ui.watch.running = false; $("watch-start").textContent = "Start"; }
-    }
+    if (game.terminal) { recordResult(); renderScore(); }
   } catch (err) {
     busy = false;
     showError(err);
@@ -596,14 +863,63 @@ async function undo() {
 
 let watchToken = 0;
 async function watchLoop() {
-  const id = gameId, token = ++watchToken;   // a newer loop retires this one
-  const live = () => ui.watch.running && id === gameId && token === watchToken;
-  while (live() && !game.terminal) {
-    if (busy) { await new Promise((r) => setTimeout(r, 50)); continue; }
+  const token = ++watchToken;   // a newer loop (or Reset) retires this one
+  const live = () => ui.watch.running && token === watchToken && series.schedule;
+  while (live()) {
+    if (busy) { await sleep(50); continue; }
+    if (game.terminal) {
+      recordSeriesResult();
+      if (seriesFinished()) {
+        ui.watch.running = false;
+        $("watch-start").textContent = "Start again";
+        setLocked(false);
+        render();
+        break;
+      }
+      await sleep(ui.gamePause);
+      if (!live()) break;
+      series.index++;
+      try { await startScheduledGame(); } catch (err) { stopWatch(err); break; }
+      if (live() && !game.terminal) await sleep(Math.min(ui.speed, 600));
+      continue;
+    }
     await agentMove();
-    if (!live() || game.terminal) break;
-    await new Promise((r) => setTimeout(r, ui.speed));
+    if (!live()) break;
+    if (!game.terminal) await sleep(ui.speed);
   }
+}
+
+function stopWatch(err) {
+  ui.watch.running = false;
+  $("watch-start").textContent = "Resume";
+  if (err) showError(err);
+  renderStatus();
+}
+
+async function startWatch() {
+  if (ui.watch.running) { stopWatch(); return; }       // Pause
+  if (!series.schedule || seriesFinished()) {
+    const fresh = seriesFinished();
+    if (fresh) clearSeries();
+    try {
+      series.schedule = buildSchedule();
+    } catch (err) { showError(err); return; }
+    setLocked(true);
+    try { await startScheduledGame(); } catch (err) { showError(err); return; }
+  }
+  ui.watch.running = true;
+  $("watch-start").textContent = "Pause";
+  renderStatus();
+  watchLoop();
+}
+
+function setWatchKind(kind) {
+  ui.watchKind = kind;
+  $("wk-match").classList.toggle("on", kind === "match");
+  $("wk-tour").classList.toggle("on", kind === "tour");
+  $("match-setup").hidden = kind !== "match";
+  $("tour-setup").hidden = kind !== "tour";
+  newGame();
 }
 
 // ---------- controls ----------
@@ -629,6 +945,10 @@ async function init() {
   try {
     AGENTS = (await (await fetch("/api/agents")).json()).agents;
   } catch (err) { showError(err); return; }
+  try {
+    OPENINGS = (await (await fetch("/api/openings")).json()).openings || [];
+  } catch { OPENINGS = []; }   // series still work from the empty board
+  for (const k of Object.keys(AGENTS)) ui.settings[`t-${k}`] = { budget: 128, depth: 6 };
 
   $("opponents").innerHTML = Object.entries(AGENTS).map(([k, a]) => `
     <label class="agent-opt">
@@ -655,25 +975,31 @@ async function init() {
   });
   $("speed-out").textContent = `${(ui.speed / 1000).toFixed(1)}s`;
 
+  const gamePauseText = () => `${(ui.gamePause / 1000).toFixed(ui.gamePause % 1000 ? 2 : 0)}s`;
+  $("game-pause").addEventListener("input", () => {
+    ui.gamePause = +$("game-pause").value;
+    $("game-pause-out").textContent = gamePauseText();
+  });
+  $("game-pause-out").textContent = gamePauseText();
+
+  $("games").addEventListener("input", () => { ui.games = +$("games").value; $("games-out").textContent = ui.games; });
+  $("games-out").textContent = ui.games;
+  $("per-pair").addEventListener("input", () => {
+    ui.tour.perPair = +$("per-pair").value; $("per-pair-out").textContent = ui.tour.perPair;
+  });
+  $("per-pair-out").textContent = ui.tour.perPair;
+  $("swap").addEventListener("change", () => { ui.swap = $("swap").checked; });
+  $("use-openings").addEventListener("change", () => { ui.useOpenings = $("use-openings").checked; });
+  $("wk-match").onclick = () => setWatchKind("match");
+  $("wk-tour").onclick = () => setWatchKind("tour");
+
   $("mode-play").onclick = () => setMode("play");
   $("mode-watch").onclick = () => setMode("watch");
   $("first-human").onclick = () => setFirst(true);
   $("first-agent").onclick = () => setFirst(false);
   $("new-game").onclick = newGame;
   $("undo").onclick = undo;
-  $("watch-start").onclick = async () => {
-    if (ui.watch.running) {
-      ui.watch.running = false;
-      $("watch-start").textContent = "Resume";
-      renderStatus();
-      return;
-    }
-    if (game.terminal) await newGame();
-    ui.watch.running = true;
-    $("watch-start").textContent = "Pause";
-    renderStatus();
-    watchLoop();
-  };
+  $("watch-start").onclick = startWatch;
   $("watch-reset").onclick = newGame;
 
   document.addEventListener("keydown", (e) => {
@@ -682,6 +1008,7 @@ async function init() {
 
   renderPlaySettings();
   renderWatchSettings();
+  renderEntrants();
   newGame();
 }
 

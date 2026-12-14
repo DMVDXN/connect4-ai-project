@@ -132,6 +132,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/agents":
             self._json(HTTPStatus.OK, {"agents": AGENTS})
+        elif self.path == "/api/openings":
+            from evaluation.openings import generate_openings
+            self._json(HTTPStatus.OK, {"openings": [list(o) for o in generate_openings()]})
         else:
             self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
 
