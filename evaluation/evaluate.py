@@ -28,7 +28,9 @@ class GameRecord:
     """The outcome of one game.
 
     `first` moves first from the opening position and `second` replies.
-    `winner` is the winning agent's name, or "" for a draw.
+    `winner` is the winning agent's name, or "" for a draw. `seconds` is the
+    whole game; `first_seconds` and `second_seconds` are each agent's total
+    thinking time, or None for games recorded before these were kept.
     """
 
     opening_id: int
@@ -38,10 +40,48 @@ class GameRecord:
     winner: str
     num_moves: int
     seconds: float
+    first_seconds: float | None = None
+    second_seconds: float | None = None
+
+    @classmethod
+    def from_row(cls, row: dict[str, str]) -> GameRecord:
+        """Build a record from a CSV row; older CSVs lack the per-agent times."""
+
+        def optional(key: str) -> float | None:
+            value = row.get(key)
+            return float(value) if value else None
+
+        return cls(
+            opening_id=int(row["opening_id"]),
+            opening=row["opening"],
+            first=row["first"],
+            second=row["second"],
+            winner=row["winner"],
+            num_moves=int(row["num_moves"]),
+            seconds=float(row["seconds"]),
+            first_seconds=optional("first_seconds"),
+            second_seconds=optional("second_seconds"),
+        )
 
     @property
     def is_draw(self) -> bool:
         return self.winner == ""
+
+    def moves_by(self, name: str) -> int:
+        """Moves `name` made after the opening; `first` moved on odd turns."""
+        if name == self.first:
+            return (self.num_moves + 1) // 2
+        if name == self.second:
+            return self.num_moves // 2
+        raise ValueError(f"{name!r} did not play in this game")
+
+    def seconds_by(self, name: str) -> float | None:
+        """Total thinking time for `name`, or None if it was not recorded."""
+        if name == self.first:
+            return self.first_seconds
+        if name == self.second:
+            return self.second_seconds
+        raise ValueError(f"{name!r} did not play in this game")
 
     def score_for(self, name: str) -> float:
         """1 for a win, 0.5 for a draw, 0 for a loss, from `name`'s side."""
@@ -69,11 +109,14 @@ def play_game(
     # Map whichever player is to move after the opening to `first`.
     players = {state.current_player: first, -state.current_player: second}
 
+    thinking = {first.name: 0.0, second.name: 0.0}
     start = time.perf_counter()
     moves = 0
     while not state.is_terminal():
         agent = players[state.current_player]
+        move_start = time.perf_counter()
         action = agent.select_action(state)
+        thinking[agent.name] += time.perf_counter() - move_start
         if action not in state.legal_actions():
             raise ValueError(
                 f"{agent.name} chose illegal action {action!r} in\n{state}"
@@ -92,6 +135,8 @@ def play_game(
         winner=winner,
         num_moves=moves,
         seconds=round(elapsed, 4),
+        first_seconds=round(thinking[first.name], 4),
+        second_seconds=round(thinking[second.name], 4),
     )
 
 
@@ -165,6 +210,24 @@ def pairwise_tally(records: Sequence[GameRecord]) -> dict[tuple[str, str], dict[
     return totals
 
 
+def seconds_per_move(records: Sequence[GameRecord]) -> dict[str, float | None]:
+    """Each agent's average thinking time per move.
+
+    None for an agent if any of its games predate per-agent timing, so old
+    and new results are never mixed into one average.
+    """
+    seconds: dict[str, float | None] = {}
+    moves: dict[str, int] = {}
+    for record in records:
+        for name in (record.first, record.second):
+            taken = record.seconds_by(name)
+            so_far = seconds.get(name, 0.0)
+            seconds[name] = None if taken is None or so_far is None else so_far + taken
+            moves[name] = moves.get(name, 0) + record.moves_by(name)
+    return {name: None if total is None or not moves[name] else total / moves[name]
+            for name, total in seconds.items()}
+
+
 def save_csv(records: Sequence[GameRecord], path: str | Path) -> Path:
     """Write one row per game to `path`, creating parent folders."""
     path = Path(path)
@@ -180,18 +243,7 @@ def save_csv(records: Sequence[GameRecord], path: str | Path) -> Path:
 def load_csv(path: str | Path) -> list[GameRecord]:
     """Read records written by `save_csv`."""
     with Path(path).open(newline="") as f:
-        return [
-            GameRecord(
-                opening_id=int(row["opening_id"]),
-                opening=row["opening"],
-                first=row["first"],
-                second=row["second"],
-                winner=row["winner"],
-                num_moves=int(row["num_moves"]),
-                seconds=float(row["seconds"]),
-            )
-            for row in csv.DictReader(f)
-        ]
+        return [GameRecord.from_row(row) for row in csv.DictReader(f)]
 
 
 def default_agents(

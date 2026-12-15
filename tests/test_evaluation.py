@@ -14,6 +14,7 @@ from evaluation.evaluate import (
     play_match,
     round_robin,
     save_csv,
+    seconds_per_move,
     tally,
 )
 from evaluation.openings import generate_openings, opening_state
@@ -99,6 +100,46 @@ def test_score_for():
     assert record.score_for("B") == 0.0
     draw = GameRecord(0, "", "A", "B", "", 42, 0.0)
     assert draw.score_for("A") == draw.score_for("B") == 0.5
+
+
+# --- per-agent timing ----------------------------------------------------------
+
+class SlowAgent(LeftmostAgent):
+    def select_action(self, state):
+        import time
+        time.sleep(0.005)
+        return super().select_action(state)
+
+
+def test_thinking_time_is_charged_to_the_agent_that_moved():
+    record = play_game(SlowAgent(name="slow"), LeftmostAgent(name="fast"), opening=(3,))
+    assert record.moves_by("slow") + record.moves_by("fast") == record.num_moves
+    assert record.seconds_by("slow") >= 0.005 * record.moves_by("slow")
+    assert record.seconds_by("fast") < record.seconds_by("slow")
+    assert record.first_seconds + record.second_seconds <= record.seconds + 1e-3
+
+
+def test_moves_by_gives_first_agent_the_extra_move():
+    record = GameRecord(0, "", "A", "B", "A", 7, 0.0, 0.7, 0.3)
+    assert (record.moves_by("A"), record.moves_by("B")) == (4, 3)
+    assert seconds_per_move([record]) == pytest.approx({"A": 0.7 / 4, "B": 0.1})
+    with pytest.raises(ValueError):
+        record.moves_by("C")
+
+
+def test_seconds_per_move_is_none_for_untimed_games():
+    timed = GameRecord(0, "", "A", "B", "A", 7, 1.0, 0.4, 0.3)
+    untimed = GameRecord(1, "", "B", "A", "A", 8, 1.0)
+    assert seconds_per_move([timed, untimed]) == {"A": None, "B": None}
+
+
+def test_old_csv_without_per_agent_times_still_loads(tmp_path):
+    path = tmp_path / "old.csv"
+    path.write_text("opening_id,opening,first,second,winner,num_moves,seconds\n"
+                    "0,3562,A,B,A,14,0.007\n")
+    [record] = load_csv(path)
+    assert record.seconds == 0.007
+    assert record.first_seconds is None and record.second_seconds is None
 
 
 # --- matches and tournaments -------------------------------------------------

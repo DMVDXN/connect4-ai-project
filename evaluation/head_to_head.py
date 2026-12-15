@@ -64,15 +64,7 @@ def load_sweep_csv(path: str | Path) -> Sweep:
     with Path(path).open(newline="") as f:
         for row in csv.DictReader(f):
             budget = int(row["budget"])
-            record = GameRecord(
-                opening_id=int(row["opening_id"]),
-                opening=row["opening"],
-                first=row["first"],
-                second=row["second"],
-                winner=row["winner"],
-                num_moves=int(row["num_moves"]),
-                seconds=float(row["seconds"]),
-            )
+            record = GameRecord.from_row(row)
             sweep.setdefault(budget, (row["agent_a"], []))[1].append(record)
     return sweep
 
