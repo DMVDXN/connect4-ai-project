@@ -20,7 +20,7 @@ def test_standings_rows_add_up_and_anchor_is_zero():
     for row in table.rows:
         games, w, d, l = map(int, row[1:5])
         assert w + d + l == games == 8
-    assert table.rows[1][6:] == ["0", "(anchor)"]
+    assert table.rows[1][6:8] == ["0", "(anchor)"]
 
 
 def test_matchup_diagonal_and_symmetry():
@@ -38,6 +38,20 @@ def test_budget_table_one_row_per_budget():
     table = budget_table("Demo", sweep)
     assert [row[0] for row in table.rows] == ["2", "8"]
     assert "Rule vs. Random" in table.title
+    assert table.header[-2:] == ["Rule sec/move", "Random sec/move"]
+    assert all(float(cell) >= 0 for row in table.rows for cell in row[-2:])
+
+
+def test_budget_table_shows_dash_for_untimed_games():
+    games = [_game(0, "G-4", "P-4", "G-4"), _game(0, "P-4", "G-4", "G-4")]
+    table = budget_table("Old", {4: ("G-4", games)})
+    assert table.rows[0][-2:] == ["-", "-"]
+
+
+def test_standings_have_sec_per_move():
+    table = standings_table(_records(), num_samples=10)
+    assert table.header[-1] == "Sec/move"
+    assert all(float(row[-1]) >= 0 for row in table.rows)
 
 
 def test_formats_escape_and_align():

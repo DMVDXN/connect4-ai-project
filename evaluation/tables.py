@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from evaluation.evaluate import GameRecord, load_csv, pairwise_tally, tally
+from evaluation.evaluate import GameRecord, load_csv, pairwise_tally, seconds_per_move, tally
 from evaluation.head_to_head import Sweep, load_sweep_csv
 from evaluation.metrics import bootstrap_elo, paired_score
 
@@ -76,10 +76,15 @@ def _pct(x: float) -> str:
     return f"{x:.0%}"
 
 
+def _secs(x: float | None) -> str:
+    return "-" if x is None else f"{x:.3f}"
+
+
 def standings_table(records: Sequence[GameRecord], anchor: str | None = None,
                     num_samples: int = 1000) -> Table:
     """W/D/L, score and Elo for each agent, strongest first."""
     totals = tally(records)
+    per_move = seconds_per_move(records)
     elo = bootstrap_elo(records, num_samples=num_samples, anchor=anchor)
     order = sorted(totals, key=lambda n: -elo[n][0])
     rows = []
@@ -92,14 +97,15 @@ def standings_table(records: Sequence[GameRecord], anchor: str | None = None,
         else:
             elo_text, ci_text = f"{rating:+.0f}" if anchor else f"{rating:.0f}", f"[{low:.0f}, {high:.0f}]"
         rows.append([name, str(t["games"]), str(t["wins"]), str(t["draws"]), str(t["losses"]),
-                     _pct(score), elo_text, ci_text])
+                     _pct(score), elo_text, ci_text, _secs(per_move[name])])
     openings = len({r.opening_id for r in records})
     note = (f"{len(records)} games over {openings} openings, each played from both sides. "
             "Score counts a draw as half a win. "
             + (f"Elo is relative to {anchor}; " if anchor else "Elo averages to 0; ")
-            + "intervals are 95% bootstrap over openings.")
+            + "intervals are 95% bootstrap over openings. "
+            "Sec/move is the agent's average thinking time per move.")
     return Table("Round-robin standings",
-                 ["Agent", "Games", "W", "D", "L", "Score", "Elo", "95% interval"],
+                 ["Agent", "Games", "W", "D", "L", "Score", "Elo", "95% interval", "Sec/move"],
                  rows, note=note)
 
 
@@ -131,16 +137,18 @@ def budget_table(label: str, sweep: Sweep) -> Table:
         draws = sum(r.is_draw for r in records)
         losses = len(records) - wins - draws
         score, low, high = paired_score(records, a_name)
-        moves = sum(r.num_moves for r in records)
-        per_move = sum(r.seconds for r in records) / moves if moves else 0.0
+        per_move = seconds_per_move(records)
         rows.append([str(budget), str(len(records)), str(wins), str(draws), str(losses),
-                     _pct(score), f"[{_pct(low)}, {_pct(high)}]", f"{per_move:.3f}"])
+                     _pct(score), f"[{_pct(low)}, {_pct(high)}]",
+                     _secs(per_move[a_name]), _secs(per_move[b_name])])
     a_base = a_name.rsplit("-", 1)[0]
     b_base = b_name.rsplit("-", 1)[0]
     return Table(f"{label}: {a_base} vs. {b_base} by simulation budget",
-                 ["Budget", "Games", "W", "D", "L", "Score", "95% interval", "Sec/move"], rows,
+                 ["Budget", "Games", "W", "D", "L", "Score", "95% interval",
+                  f"{a_base} sec/move", f"{b_base} sec/move"], rows,
                  note=f"W/D/L and score are from {a_base}'s side. Intervals are 95%, treating "
-                      "the two side-swapped games from each opening as one paired observation.")
+                      "the two side-swapped games from each opening as one paired observation. "
+                      "Sec/move is each agent's average thinking time per move.")
 
 
 def _pool_seeds(groups: Sequence[Sequence[GameRecord]]) -> list[GameRecord]:
@@ -182,9 +190,7 @@ def trained_vs_initial_table(path: str | Path) -> Table:
     with Path(path).open(newline="") as f:
         for row in csv.DictReader(f):
             budget = row["budget"]
-            record = GameRecord(int(row["opening_id"]), row["opening"], row["first"],
-                                row["second"], row["winner"], int(row["num_moves"]),
-                                float(row["seconds"]))
+            record = GameRecord.from_row(row)
             by_key.setdefault((row["search"], row["seed"]), []).append(record)
     rows = []
     for search in sorted({k[0] for k in by_key}, key=lambda s: (s != "PUCT", s)):
