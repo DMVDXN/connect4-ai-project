@@ -1,0 +1,127 @@
+% =========================================================
+% Sections 3 and 4 for the team's Overleaf main.tex.
+% Paste this over everything from "\section{Experimental Setup}" up to
+% (not including) "\section{Conclusions}".
+% Needs figures/budget_curve.png uploaded to the Overleaf project.
+% Uses only citation keys already in the team's bibliography.
+% =========================================================
+
+% =========================================================
+% 2.1 PROBLEM FORMULATION (replaces the team's 2.1 placeholder, keeps its equation)
+% =========================================================
+\subsection{Problem Formulation}
+Connect 4 is played on a $6\times7$ grid. A state $s$ is the board, stored as a $6\times7$ array with entries $+1$, $-1$ or $0$ (empty), together with the player to move. The legal moves $\mathcal{A}(s)\subseteq\{0,\dots,6\}$ are the columns that are not full, and playing column $a$ drops the mover's piece into its lowest empty cell. The game ends when a player connects four pieces horizontally, vertically or diagonally (reward $+1$ for the winner and $-1$ for the loser) or when the board is full (a draw, reward $0$).
+
+Every agent implements the same interface: given $s$, it returns a legal column $a\in\mathcal{A}(s)$ without changing $s$. Each agent draws all of its randomness (rollouts, tie-breaking, Gumbel noise) from its own seeded generator, so every game can be reproduced exactly. For a search agent, the simulation budget $n$ is the number of simulations it runs from $s$ before choosing $a$; agents that do not search ignore $n$. Gumbel and standard MCTS are always compared at the same $n$.
+
+The policy--value network $f_\theta(s) = (p_\theta(\cdot\mid s), v_\theta(s))$ outputs a probability for each column and a value in $[-1,1]$ from the mover's point of view. It is trained on self-play positions, each labeled with the root visit distribution $\pi_{\text{MCTS}}$ and the final result $z\in\{-1,0,1\}$, by minimizing
+\begin{equation}
+  \mathcal{L}(\theta) = -\sum_a \pi_{\text{MCTS}}(a)\log p_\theta(a) + \big(z - v_\theta\big)^2 + \lambda\lVert\theta\rVert_2^2
+  \label{eq:objective}
+\end{equation}
+where the last term is applied as Adam weight decay ($10^{-4}$).
+
+% =========================================================
+% 3. EXPERIMENTAL SETUP (Target: ~0.5 page)
+% =========================================================
+\section{Experimental Setup}
+
+\paragraph{Data.}
+There is no fixed dataset: every game is generated. Network training uses only self-play games (20 iterations of 100 games, so 2,000 games per seed). To reduce variance and compare all agents on the same positions, every evaluation starts from the same 25 opening positions, each made by playing four random moves from the empty board. Each pair of agents plays every opening twice with sides swapped, for 50 games per pairing.
+
+\paragraph{Baselines.}
+\textbf{PUCT-net} (PUCT with the trained network) is the main baseline for Gumbel with the network, and \textbf{UCT} is the baseline for Gumbel without it. \textbf{Minimax-d6} (depth-6 alpha-beta search) is a strong reference that does not learn. \textbf{RuleBased} (win if possible, otherwise block, otherwise play near the center) is a simple tactical floor. \textbf{Random} anchors the Elo scale. \textbf{Policy} plays the network's most likely move with no search, showing what the network knows on its own.
+
+\paragraph{Experiments.}
+(1) \emph{Budget sweep:} Gumbel vs.\ UCT, and Gumbel-net vs.\ PUCT-net for each of the three seeds, at 2, 4, 8, 16, 32, 64, 128 and 256 simulations per move (1,600 games). (2) \emph{Noise check:} UCT against an identical UCT with a different random seed over the same budgets, to measure how far a score drifts from 50\% by chance. (3) \emph{Round robin:} eight agents (the four search variants at 128 simulations, plus Minimax-d6, RuleBased, Policy and Random), 28 pairings and 1,400 games. The network agents in the round robin all use the final checkpoint of seed 0. (4) \emph{Training check:} each trained checkpoint against its untrained starting network, with the same search on both sides at 128 simulations.
+
+\paragraph{Evaluation Metrics.}
+An agent's \emph{score} is (wins $+ \frac{1}{2}$ draws) / games. The two side-swapped games from one opening are not independent, so we treat each opening as one paired observation and compute 95\% confidence intervals over the 25 openings (75 opening--seed pairs when seeds are pooled). For the round robin we also fit Elo ratings anchored at Random $= 0$, with 95\% bootstrap intervals over openings. We also record thinking time per move.
+
+% =========================================================
+% 4. RESULTS AND DISCUSSION (Target: 1 page)
+% =========================================================
+\section{Results and Discussion}
+
+\subsection{Main Results}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/budget_curve.png}
+  \caption{Gumbel's score against standard MCTS (PUCT with the network, UCT without) at each budget. Bands are 95\% intervals over 25 paired openings; 50\% means even.}
+  \Description{Line chart of Gumbel's score versus simulations per move, one line per network seed plus one without the network. All lines are at or below 50 percent at small budgets and near 50 percent at 128 to 256 simulations.}
+  \label{fig:budget}
+\end{figure}
+
+\begin{table}[t]
+  \caption{Gumbel-net vs.\ PUCT-net score per seed and pooled (150 games per budget), and Gumbel vs.\ UCT without a network.}
+  \label{tab:budget}
+  \small
+  \begin{tabular}{@{}rrrrrr@{}}
+    \toprule
+    Budget & Seed 0 & Seed 1 & Seed 2 & Pooled [95\% CI] & No net \\
+    \midrule
+    2   & 47\% & 44\% & 26\% & 39\% [31, 47] & 36\% \\
+    4   & 34\% & 16\% & 36\% & 29\% [22, 35] & 34\% \\
+    8   & 37\% & 35\% & 35\% & 36\% [28, 43] & 56\% \\
+    16  & 42\% & 46\% & 52\% & 47\% [38, 55] & 47\% \\
+    32  & 37\% & 44\% & 39\% & 40\% [33, 47] & 46\% \\
+    64  & 44\% & 49\% & 49\% & 47\% [41, 54] & 38\% \\
+    128 & 53\% & 52\% & 47\% & 51\% [44, 58] & 46\% \\
+    256 & 59\% & 46\% & 51\% & 52\% [45, 59] & 45\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{No small-budget advantage.}
+Figure~\ref{fig:budget} and Table~\ref{tab:budget} show the opposite of our hypothesis. With the network, Gumbel loses to PUCT at small budgets: pooled over seeds it scores 39\%, 29\% and 36\% at 2, 4 and 8 simulations, and the 95\% intervals exclude 50\% at 2, 4, 8 and 32 simulations. The two only draw level at 128--256 simulations (51--52\%). The same pattern appears in all three seeds, so it is not an artifact of one training run. Without the network, Gumbel is never clearly better than UCT (34--56\%, mostly below even).
+
+\paragraph{How large is chance?}
+In the noise check, two identical UCT agents still score between 42\% and 60\% across budgets. A single 50-game cell can therefore move about 10 points by chance, so we draw conclusions from the pooled results and from patterns that repeat across seeds and budgets, not from single cells such as Gumbel's 56\% at 8 simulations without the network.
+
+\begin{table}[t]
+  \caption{Round robin at 128 simulations for MCTS agents (350 games per agent). Elo is relative to Random, with 95\% bootstrap intervals.}
+  \label{tab:main_results}
+  \small
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Agent & Score & Elo & 95\% interval \\
+    \midrule
+    Minimax-d6         & 87\% & +953 & [853, 1083] \\
+    PUCT-net           & 71\% & +794 & [712, 902] \\
+    Gumbel-net         & 63\% & +723 & [628, 852] \\
+    UCT                & 58\% & +686 & [593, 800] \\
+    Gumbel             & 50\% & +625 & [529, 752] \\
+    RuleBased          & 35\% & +500 & [422, 609] \\
+    Policy (no search) & 34\% & +485 & [398, 598] \\
+    Random             & 2\%  & 0    & (anchor) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Round robin.}
+Table~\ref{tab:main_results} ranks the agents. Minimax-d6 is strongest and beats PUCT-net in 69\% of their games: in a short tactical game with at most seven moves, six plies of exact lookahead outweigh 128 approximate simulations. Each network agent ranks above its no-network version (PUCT-net over UCT, Gumbel-net over Gumbel), and within each pair standard search ranks above Gumbel, matching the budget sweep. Head to head at 128 simulations, PUCT-net scores 55\% against Gumbel-net. Minimax-d6 is also the slowest agent, averaging about 1.35\,s per move against roughly 0.1\,s for PUCT-net and Gumbel-net, so part of its lead comes from spending more computation per move.
+
+\subsection{Ablation and Error Analysis}
+
+\begin{table}[t]
+  \caption{Trained vs.\ untrained network at 128 simulations, same search on both sides (50 games per seed; pooled 95\% CI in brackets).}
+  \label{tab:ablation}
+  \small
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Search & Seed 0 & Seed 1 & Seed 2 & All \\
+    \midrule
+    PUCT   & 79\% & 89\% & 93\% & 87\% [82, 92] \\
+    Gumbel & 80\% & 92\% & 91\% & 88\% [83, 93] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Ablations.}
+\emph{Removing search:} the Policy agent plays at RuleBased level (34\% vs.\ 35\%), well below every searching agent, so search provides most of the playing strength. \emph{Removing training:} with the same search on both sides, trained checkpoints beat their untrained starting networks 87\% (PUCT) and 88\% (Gumbel) of the time, and 79--93\% for every individual seed (Table~\ref{tab:ablation}), so self-play training worked. \emph{Removing the network:} each search variant gains from the network (PUCT-net 71\% vs.\ UCT 58\%, Gumbel-net 63\% vs.\ Gumbel 50\% in the round robin), but at 4 and 8 simulations Gumbel falls further behind standard search with the network (29\%, 36\%) than without it (34\%, 56\%).
+
+\paragraph{Why does Gumbel fall short?}
+We see four likely causes. (i) \emph{Few legal moves.} Sampling without replacement helps most when there are many more legal moves than simulations, as in Go. With at most seven columns every move is a candidate, so the method reduces to sequential halving over all moves with a fixed random perturbation of the prior. (ii) \emph{Very small budgets.} At 2--4 simulations, sequential halving cannot visit each of seven candidates even once, so the choice rests mostly on the Gumbel noise and the prior, while PUCT spends its few simulations on the highest-prior moves. (iii) \emph{Training bias.} The network was trained on PUCT self-play, so its policy fits PUCT's visit counts, which may favor PUCT. (iv) \emph{Different goal.} The guarantee of Danihelka et al.~\cite{danihelka2022} is that Gumbel improves on its own prior policy, which matters for producing training targets; it does not promise to beat PUCT as a player.
+% The template also planned a "block-check position at 8 simulations" example.
+% Nothing in the repo covers it yet: add it here if someone has it, otherwise leave it out.

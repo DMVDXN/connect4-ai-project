@@ -1,0 +1,242 @@
+\documentclass[sigconf,nonacm]{acmart}
+% Snapshot of the team's Overleaf main.tex as of 2026-12-16 (Daniel's sections 2.1, 3, 4 pasted in).
+% Overleaf is the source of truth; this copy is only for picking the work up elsewhere.
+% nonacm removes the ACM copyright block and reference box (not needed for a course report).
+% acmart already loads amsmath, graphicx, xcolor and hyperref: do not load them again,
+% and do not load geometry or amssymb (they break or clash with the ACM format).
+
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{float}   % provides [H]: place a figure exactly where it is written
+
+\settopmatter{printacmref=false}
+\setcopyright{none}
+
+% Helper command for placeholder notes (remove before final submission)
+\newcommand{\todo}[1]{\textcolor{blue}{\textit{[#1]}}}
+
+\begin{document}
+
+\title{Simulation Budget Effects: Gumbel MCTS vs.\ Standard MCTS in Connect 4}
+
+\author{Amari Battle}
+\affiliation{\institution{Emory University}\city{Atlanta}\state{GA}\country{USA}}
+\author{Daniel Onyejiekwe}
+\affiliation{\institution{Emory University}\city{Atlanta}\state{GA}\country{USA}}
+\author{Landon Murray}
+\affiliation{\institution{Emory University}\city{Atlanta}\state{GA}\country{USA}}
+\author{Kennedy Banks}
+\affiliation{\institution{Emory University}\city{Atlanta}\state{GA}\country{USA}}
+% Optional: add \email{...} under each \affiliation.
+
+\renewcommand{\shortauthors}{Battle, Onyejiekwe, Murray, and Banks}
+
+% =========================================================
+% ABSTRACT (must come BEFORE \maketitle in acmart)
+% =========================================================
+\begin{abstract}
+The success of a search agent depends significantly on the number of simulations available per move. When the simulation budget is small, how it is allocated can determine the outcome of a game. Gumbel Monte Carlo Tree Search (MCTS) is a variant of standard MCTS that replaces visit-count-based root action selection with sampling without replacement and sequential halving. Previous research suggests that this approach is particularly beneficial at small simulation budgets. We investigate whether this advantage extends to Connect 4. We compare Gumbel MCTS against UCT without a neural network and PUCT with a residual convolutional neural network trained through self-play. Agents are evaluated with budgets ranging from 2 to 256 simulations per move over 1,600 games using paired openings and an eight-agent round-robin tournament consisting of 1,400 additional games. Our results show no advantage for Gumbel at any simulation budget as none of the 95\% confidence intervals for its head-to-head scores lie entirely above 50\%. At 4 simulations, Gumbel scored 34\% against UCT with no network and 29\% against PUCT with a network. At 256 simulations, the corresponding scores were 45\% against UCT and 52\% against PUCT. After training, the trained network scored 87\% with PUCT and 88\% with Gumbel against the initial network. The round-robin tournament resulted in PUCT with a trained network achieving the highest tournament score among MCTS agents at 71\%, while depth-6 minimax led the tournament at 87\%. Minimax's lead is possibly due to the relatively small branching factor of Connect 4 of at most seven legal moves, which allows minimax to efficiently explore possible move sequences, and to its higher computational cost per move, averaging 1.35 seconds compared to 146 milliseconds for PUCT with the trained network.
+\end{abstract}
+
+\keywords{Monte Carlo tree search, Gumbel MCTS, AlphaZero, Connect 4, self-play}
+
+\maketitle
+
+% =========================================================
+% 1. INTRODUCTION (Target: <= 0.5 page)
+% =========================================================
+\section{Introduction}
+
+\paragraph{Problem Statement and Motivation.}
+Search-based game-playing agents must balance the quality of their decisions against the computational resources required to make them. Monte Carlo tree search (MCTS) chooses a move by running a fixed number of simulations from the current position before committing to a root action~\cite{browne2012survey}. AlphaZero agents combine a learned policy and value function with MCTS to improve decision-making through planning and self-play~\cite{silver2018general}. When the simulation budget is limited, standard MCTS may distribute its simulations across multiple competing actions, resulting in noisy estimates of move quality and making it difficult for the agent to identify the best move. A natural solution would be to increase the simulation budget. However, doing so increases computational costs. Ideally, a smarter rule for spending simulations at the root could match standard search with fewer simulations thereby reducing computational costs.
+
+\paragraph{Background and Related Work.}
+Connect 4 provides a useful setting for investigating this problem. The game has approximately $4.5\times10^{12}$ positions~\cite{tromp} and is a solved first-player win~\cite{allis1988}. Although Connect 4 has at most seven legal actions per state, its delayed rewards, alternating adversarial decisions, and noisy value estimates at low simulation budgets make it a challenging setting for search. Prior work uses AlphaZero as a Connect 4 baseline~\cite{jiralerspong2024}.
+
+UCT~\cite{kocsis2006bandit} treats every tree node as a multi-armed bandit problem, selects children with the UCB1~\cite{auer2002} formula, and in our implementation estimating leaf values through random rollouts. Danihelka et al. propose a different approach: Gumbel-based policy improvement using sampling without replacement and sequential halving~\cite{danihelka2022}. However, it remains unclear whether the reported advantages of Gumbel MCTS at small simulation budgets extend to a smaller game such at Connect 4 when using a relatively small neural network. Their findings motivate our investigation into whether this approach improves performance under limited simulation budgets.
+
+Our research question is whether Gumbel MCTS~\cite{danihelka2022} produces stronger play than standard MCTS at equal simulation budgets, and whether the introduction of a learned policy and value network influences this comparison. Based on previous research, we hypothesize that Gumbel MCTS will outperforms Standard MCTS at smaller simulation budgets, with the performance gap closing as the simulation budget increases.
+
+% =========================================================
+% 2. METHODOLOGY (Target: 1--2 pages)
+% =========================================================
+\section{Methodology}
+\todo{Target: 1--2 pages. Enough detail that another group could reproduce it.}
+
+\subsection{Problem Formulation}
+Connect 4 is played on a $6\times7$ grid. A state $s$ is the board, stored as a $6\times7$ array with entries $+1$, $-1$ or $0$ (empty), together with the player to move. The legal moves $\mathcal{A}(s)\subseteq\{0,\dots,6\}$ are the columns that are not full, and playing column $a$ drops the mover's piece into its lowest empty cell. The game ends when a player connects four pieces horizontally, vertically or diagonally (reward $+1$ for the winner and $-1$ for the loser) or when the board is full (a draw, reward $0$).
+
+Every agent implements the same interface: given $s$, it returns a legal column $a\in\mathcal{A}(s)$ without changing $s$. Each agent draws all of its randomness (rollouts, tie-breaking, Gumbel noise) from its own seeded generator, so every game can be reproduced exactly. For a search agent, the simulation budget $n$ is the number of simulations it runs from $s$ before choosing $a$; agents that do not search ignore $n$. Gumbel and standard MCTS are always compared at the same $n$.
+
+The policy--value network $f_\theta(s) = (p_\theta(\cdot\mid s), v_\theta(s))$ outputs a probability for each column and a value in $[-1,1]$ from the mover's point of view. It is trained on self-play positions, each labeled with the root visit distribution $\pi_{\text{MCTS}}$ and the final result $z\in\{-1,0,1\}$, by minimizing
+\begin{equation}
+  \mathcal{L}(\theta) = -\sum_a \pi_{\text{MCTS}}(a)\log p_\theta(a) + \big(z - v_\theta\big)^2 + \lambda\lVert\theta\rVert_2^2
+  \label{eq:objective}
+\end{equation}
+where the last term is applied as Adam weight decay ($10^{-4}$).
+
+\subsection{Proposed Approach}
+\todo{Standard MCTS (UCT and PUCT selection rules), then the Gumbel root: sample, halve, choose. Only the root differs between methods.}
+
+\begin{figure}[H]
+  \centering
+  % Replace the \fbox below with: \includegraphics[width=\columnwidth]{pipeline.pdf}
+  \fbox{\parbox{0.9\columnwidth}{\centering \vspace{1cm} \todo{Pipeline: game $\rightarrow$ search $\rightarrow$ self-play $\rightarrow$ train $\rightarrow$ evaluate} \vspace{1cm}}}
+  \caption{\todo{Overview of the pipeline.}}
+  \Description{Pipeline diagram.}
+  \label{fig:pipeline}
+\end{figure}
+
+\subsection{Implementation Details}
+\todo{Network (3 input planes, 64 channels, 4 residual blocks, $\sim$300k weights); self-play loop (20 rounds $\times$ 100 games, PUCT at 64 simulations, window of 5 rounds, 3 seeds); optimizer settings; constants ($c$, $c_{\text{puct}}$, $k$, $c_{\text{visit}}$, $c_{\text{scale}}$); NumPy engine.}
+
+% =========================================================
+% 3. EXPERIMENTAL SETUP (Target: ~0.5 page)
+% =========================================================
+\section{Experimental Setup}
+
+\paragraph{Data.}
+There is no fixed dataset: every game is generated. Network training uses only self-play games (20 iterations of 100 games, so 2,000 games per seed). To reduce variance and compare all agents on the same positions, every evaluation starts from the same 25 opening positions, each made by playing four random moves from the empty board. Each pair of agents plays every opening twice with sides swapped, for 50 games per pairing.
+
+\paragraph{Baselines.}
+\textbf{PUCT-net} (PUCT with the trained network) is the main baseline for Gumbel with the network, and \textbf{UCT} is the baseline for Gumbel without it. \textbf{Minimax-d6} (depth-6 alpha-beta search) is a strong reference that does not learn. \textbf{RuleBased} (win if possible, otherwise block, otherwise play near the center) is a simple tactical floor. \textbf{Random} anchors the Elo scale. \textbf{Policy} plays the network's most likely move with no search, showing what the network knows on its own.
+
+\paragraph{Experiments.}
+(1) \emph{Budget sweep:} Gumbel vs.\ UCT, and Gumbel-net vs.\ PUCT-net for each of the three seeds, at 2, 4, 8, 16, 32, 64, 128 and 256 simulations per move (1,600 games). (2) \emph{Noise check:} UCT against an identical UCT with a different random seed over the same budgets, to measure how far a score drifts from 50\% by chance. (3) \emph{Round robin:} eight agents (the four search variants at 128 simulations, plus Minimax-d6, RuleBased, Policy and Random), 28 pairings and 1,400 games. The network agents in the round robin all use the final checkpoint of seed 0. (4) \emph{Training check:} each trained checkpoint against its untrained starting network, with the same search on both sides at 128 simulations.
+
+\paragraph{Evaluation Metrics.}
+An agent's \emph{score} is (wins $+ \frac{1}{2}$ draws) / games. The two side-swapped games from one opening are not independent, so we treat each opening as one paired observation and compute 95\% confidence intervals over the 25 openings (75 opening--seed pairs when seeds are pooled). For the round robin we also fit Elo ratings anchored at Random $= 0$, with 95\% bootstrap intervals over openings. We also record thinking time per move.
+
+% =========================================================
+% 4. RESULTS AND DISCUSSION (Target: 1 page)
+% =========================================================
+\section{Results and Discussion}
+
+\subsection{Main Results}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/budget_curve.png}
+  \caption{Gumbel's score against standard MCTS (PUCT with the network, UCT without) at each budget. Bands are 95\% intervals over 25 paired openings; 50\% means even.}
+  \Description{Line chart of Gumbel's score versus simulations per move, one line per network seed plus one without the network. All lines are at or below 50 percent at small budgets and near 50 percent at 128 to 256 simulations.}
+  \label{fig:budget}
+\end{figure}
+
+\begin{table}[t]
+  \caption{Gumbel-net vs.\ PUCT-net score per seed and pooled (150 games per budget), and Gumbel vs.\ UCT without a network.}
+  \label{tab:budget}
+  \small
+  \begin{tabular}{@{}rrrrrr@{}}
+    \toprule
+    Budget & Seed 0 & Seed 1 & Seed 2 & Pooled [95\% CI] & No net \\
+    \midrule
+    2   & 47\% & 44\% & 26\% & 39\% [31, 47] & 36\% \\
+    4   & 34\% & 16\% & 36\% & 29\% [22, 35] & 34\% \\
+    8   & 37\% & 35\% & 35\% & 36\% [28, 43] & 56\% \\
+    16  & 42\% & 46\% & 52\% & 47\% [38, 55] & 47\% \\
+    32  & 37\% & 44\% & 39\% & 40\% [33, 47] & 46\% \\
+    64  & 44\% & 49\% & 49\% & 47\% [41, 54] & 38\% \\
+    128 & 53\% & 52\% & 47\% & 51\% [44, 58] & 46\% \\
+    256 & 59\% & 46\% & 51\% & 52\% [45, 59] & 45\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{No small-budget advantage.}
+Figure~\ref{fig:budget} and Table~\ref{tab:budget} show the opposite of our hypothesis. With the network, Gumbel loses to PUCT at small budgets: pooled over seeds it scores 39\%, 29\% and 36\% at 2, 4 and 8 simulations, and the 95\% intervals exclude 50\% at 2, 4, 8 and 32 simulations. The two only draw level at 128--256 simulations (51--52\%). The same pattern appears in all three seeds, so it is not an artifact of one training run. Without the network, Gumbel is never clearly better than UCT (34--56\%, mostly below even).
+
+\paragraph{How large is chance?}
+In the noise check, two identical UCT agents still score between 42\% and 60\% across budgets. A single 50-game cell can therefore move about 10 points by chance, so we draw conclusions from the pooled results and from patterns that repeat across seeds and budgets, not from single cells such as Gumbel's 56\% at 8 simulations without the network.
+
+\begin{table}[t]
+  \caption{Round robin at 128 simulations for MCTS agents (350 games per agent). Elo is relative to Random, with 95\% bootstrap intervals.}
+  \label{tab:main_results}
+  \small
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Agent & Score & Elo & 95\% interval \\
+    \midrule
+    Minimax-d6         & 87\% & +953 & [853, 1083] \\
+    PUCT-net           & 71\% & +794 & [712, 902] \\
+    Gumbel-net         & 63\% & +723 & [628, 852] \\
+    UCT                & 58\% & +686 & [593, 800] \\
+    Gumbel             & 50\% & +625 & [529, 752] \\
+    RuleBased          & 35\% & +500 & [422, 609] \\
+    Policy (no search) & 34\% & +485 & [398, 598] \\
+    Random             & 2\%  & 0    & (anchor) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Round robin.}
+Table~\ref{tab:main_results} ranks the agents. Minimax-d6 is strongest and beats PUCT-net in 69\% of their games: in a short tactical game with at most seven moves, six plies of exact lookahead outweigh 128 approximate simulations. Each network agent ranks above its no-network version (PUCT-net over UCT, Gumbel-net over Gumbel), and within each pair standard search ranks above Gumbel, matching the budget sweep. Head to head at 128 simulations, PUCT-net scores 55\% against Gumbel-net. Minimax-d6 is also the slowest agent, averaging about 1.35\,s per move against roughly 0.1\,s for PUCT-net and Gumbel-net, so part of its lead comes from spending more computation per move.
+
+\subsection{Ablation and Error Analysis}
+
+\begin{table}[t]
+  \caption{Trained vs.\ untrained network at 128 simulations, same search on both sides (50 games per seed; pooled 95\% CI in brackets).}
+  \label{tab:ablation}
+  \small
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Search & Seed 0 & Seed 1 & Seed 2 & All \\
+    \midrule
+    PUCT   & 79\% & 89\% & 93\% & 87\% [82, 92] \\
+    Gumbel & 80\% & 92\% & 91\% & 88\% [83, 93] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Ablations.}
+\emph{Removing search:} the Policy agent plays at RuleBased level (34\% vs.\ 35\%), well below every searching agent, so search provides most of the playing strength. \emph{Removing training:} with the same search on both sides, trained checkpoints beat their untrained starting networks 87\% (PUCT) and 88\% (Gumbel) of the time, and 79--93\% for every individual seed (Table~\ref{tab:ablation}), so self-play training worked. \emph{Removing the network:} each search variant gains from the network (PUCT-net 71\% vs.\ UCT 58\%, Gumbel-net 63\% vs.\ Gumbel 50\% in the round robin), but at 4 and 8 simulations Gumbel falls further behind standard search with the network (29\%, 36\%) than without it (34\%, 56\%).
+
+\paragraph{Why does Gumbel fall short?}
+We see four likely causes. (i) \emph{Few legal moves.} Sampling without replacement helps most when there are many more legal moves than simulations, as in Go. With at most seven columns every move is a candidate, so the method reduces to sequential halving over all moves with a fixed random perturbation of the prior. (ii) \emph{Very small budgets.} At 2--4 simulations, sequential halving cannot visit each of seven candidates even once, so the choice rests mostly on the Gumbel noise and the prior, while PUCT spends its few simulations on the highest-prior moves. (iii) \emph{Training bias.} The network was trained on PUCT self-play, so its policy fits PUCT's visit counts, which may favor PUCT. (iv) \emph{Different goal.} The guarantee of Danihelka et al.~\cite{danihelka2022} is that Gumbel improves on its own prior policy, which matters for producing training targets; it does not promise to beat PUCT as a player.
+
+% =========================================================
+% 5. CONCLUSIONS (Target: 2--3 paragraphs)
+% =========================================================
+\section{Conclusions}
+\todo{Paragraph 1: problem, approach, most important findings.}
+
+\todo{Paragraph 2: limitations (50 games per pair, 3 seeds, short training, one block-check position).}
+
+\todo{Paragraph 3: future work (longer training, Gumbel AlphaZero targets, solver-based move scoring).}
+
+% =========================================================
+% REFERENCES (unlimited space)
+% Inline list: entries are numbered automatically. Add a \bibitem for every
+% key you \cite (the Background TODO above cites keys not listed yet).
+% =========================================================
+\begin{thebibliography}{9}
+
+\bibitem{browne2012survey}
+C.~B. Browne, E.~Powley, D.~Whitehouse, S.~M. Lucas, P.~I. Cowling, P.~Rohlfshagen, S.~Tavener, D.~Perez, S.~Samothrakis, and S.~Colton. 2012. A Survey of Monte Carlo Tree Search Methods. \textit{IEEE Transactions on Computational Intelligence and AI in Games} 4, 1 (2012), 1--43.
+
+\bibitem{silver2018general}
+D.~Silver, T.~Hubert, J.~Schrittwieser, I.~Antonoglou, M.~Lai, A.~Guez, M.~Lanctot, L.~Sifre, D.~Kumaran, T.~Graepel, T.~Lillicrap, K.~Simonyan, and D.~Hassabis. 2018. A General Reinforcement Learning Algorithm That Masters Chess, Shogi, and Go Through Self-Play. \textit{Science} 362, 6419 (2018), 1140--1144.
+
+\bibitem{danihelka2022}
+I.~Danihelka, A.~Guez, J.~Schrittwieser, and D.~Silver. 2022. Policy Improvement by Planning with Gumbel. In \textit{International Conference on Learning Representations (ICLR)}.
+
+\bibitem{tromp}
+J.~Tromp. John's Connect Four Playground. \url{https://tromp.github.io/c4/c4.html}.
+
+\bibitem{allis1988}
+L.~V. Allis. 1988. \textit{A Knowledge-Based Approach of Connect-Four}. Master's thesis, Vrije Universiteit Amsterdam.
+
+\bibitem{jiralerspong2024}
+M.~Jiralerspong, B.~Sun, D.~Vucetic, T.~Zhang, Y.~Bengio, G.~Gidel, and N.~Malkin. 2024. Expected Flow Networks in Stochastic Environments and Two-Player Zero-Sum Games. In \textit{International Conference on Learning Representations (ICLR)}.
+
+\bibitem{kocsis2006bandit}
+L.~Kocsis and C.~Szepesv\'ari. 2006. Bandit Based Monte-Carlo Planning. In \textit{European Conference on Machine Learning (ECML)}, LNCS 4212, 282--293.
+
+\bibitem{auer2002}
+P.~Auer, N.~Cesa-Bianchi, and P.~Fischer. 2002. Finite-Time Analysis of the Multiarmed Bandit Problem. \textit{Machine Learning} 47, 2--3 (2002), 235--256.
+
+\bibitem{thakoor2017learning}
+S.~Thakoor, S.~Nair, and M.~Jhunjhunwala. 2017. Learning to Play Othello Without Human Knowledge. CS238 Final Project Report, Stanford University.
+
+\end{thebibliography}
+
+\end{document}

@@ -180,8 +180,6 @@ def plot_budget_curve(sweeps: Mapping[str, Sweep], path: Path,
         ax.plot(budgets, mean, color=color, linewidth=2, solid_capstyle="round",
                 solid_joinstyle="round", label=label)
         ax.scatter(budgets, mean, s=36, color=color, edgecolor="white", linewidth=1.5, zorder=3)
-        if len(sweeps) > 1:
-            ax.text(budgets[-1] * 1.12, mean[-1], label, va="center", fontsize=9, color=TEXT)
 
     ax.axhline(0.5, color=TEXT_MUTED, linewidth=1, linestyle=(0, (4, 3)), zorder=1)
     ticks = sorted(all_budgets)
